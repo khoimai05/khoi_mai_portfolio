@@ -523,7 +523,7 @@ const SQL_DB = {
             highlight: 'Charging Data Modeling team'
         },
         {
-            company: 'Uber',
+            company: 'Uber Freight',
             role: 'Applied Science Intern',
             period: 'Sep 2026 – Dec 2026',
             location: 'Chicago, IL',
