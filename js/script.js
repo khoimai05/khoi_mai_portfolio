@@ -516,8 +516,15 @@ if (navbar) {
 const SQL_DB = {
     experience: [
         {
+            company: 'Tesla',
+            role: 'Incoming Machine Learning Engineer Intern',
+            period: 'Incoming',
+            location: '',
+            highlight: 'Charging Data Modeling team'
+        },
+        {
             company: 'Uber',
-            role: 'Incoming Data Scientist Intern',
+            role: 'Applied Science Intern',
             period: 'Aug 2026 – Present',
             location: 'Chicago, IL',
             highlight: 'Freight Pricing Applications: pricing and optimization models for the Brokerage Marketplace; forecasting and experimentation across SQL/Python pipelines for real-time freight pricing'
