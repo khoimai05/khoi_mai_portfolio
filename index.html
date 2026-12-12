@@ -60,6 +60,13 @@
       <span class="boot-cursor">_</span>
     </div>
   </div>
+  <!-- Flag holiday mode before first paint so the KM logo never flashes (Dec 1 – Jan 2) -->
+  <script>
+    (function () {
+      var d = new Date(), m = d.getMonth();
+      if (m === 11 || (m === 0 && d.getDate() <= 2)) document.getElementById('boot-screen').classList.add('holiday');
+    })();
+  </script>
 
   <!-- Custom Cursor -->
   <div class="cursor-dot" id="cursor-dot"></div>
@@ -240,7 +247,7 @@
                 <img src="./assets/images/tesla.avif" alt="Tesla" class="project-image">
                 <div class="project-card-text-container">
                   <div class="experience-heading">
-                    <div class="subheader-text project-title">Machine Learning Engineer Intern</div>
+                    <div class="subheader-text project-title">MLE Intern</div>
                     <div class="experience-dates">Jan 2027</div>
                   </div>
                   <div class="experience-meta">Palo Alto, CA</div>

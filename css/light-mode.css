@@ -357,3 +357,33 @@ body.light-mode .portfolio-header-image {
 #theme-toggle .icon-moon {
   color: #7a5c20;
 }
+
+/* Career timeline */
+body.light-mode .tl-rail {
+  background: rgba(122, 92, 32, 0.12);
+}
+
+body.light-mode .tl-fill {
+  background: linear-gradient(180deg, #9a7c40, rgba(154, 124, 64, 0.55));
+  box-shadow: none;
+}
+
+body.light-mode .tl-forecast {
+  background: repeating-linear-gradient(180deg, #9a7c40 0 6px, transparent 6px 12px);
+}
+
+body.light-mode .tl-node,
+body.light-mode .tl-node.forecast,
+body.light-mode .tl-node.forecast.active {
+  background: #faf7f2;
+  border-color: rgba(122, 92, 32, 0.35);
+}
+
+body.light-mode .tl-node.active {
+  background: #9a7c40;
+  border-color: #9a7c40;
+}
+
+body.light-mode .tl-node.forecast.active {
+  border-color: #9a7c40;
+}

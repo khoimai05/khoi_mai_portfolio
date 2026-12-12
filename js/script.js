@@ -58,11 +58,18 @@ document.addEventListener('DOMContentLoaded', () => {
     // Scroll to top on load so the boot screen covers everything properly
     window.scrollTo(0, 0);
 
-    const lines = [
+    let lines = [
         { text: "> Loading weights...", speed: 10, delay: 20 },
         { text: "> Establishing DB connection... [OK]", speed: 10, delay: 180 },
         { text: "> Initializing Khoi_Mai_Portfolio... [READY]", speed: 10, delay: 120 }
     ];
+
+    // Holiday edition: Dec 1 – Jan 2, then it falls back to the KM logo on its own
+    const now = new Date();
+    const isHoliday = now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 2);
+    if (isHoliday) {
+        lines = setupHolidayBoot(bootScreen, now);
+    }
 
     let currentLineIndex = 0;
 
@@ -130,6 +137,78 @@ document.addEventListener('DOMContentLoaded', () => {
 
     setTimeout(processLine, 20);
 });
+
+function setupHolidayBoot(bootScreen, now) {
+    const HOLIDAY_BANNER = "██╗  ██╗ █████╗ ██████╗ ██████╗ ██╗   ██╗\n██║  ██║██╔══██╗██╔══██╗██╔══██╗╚██╗ ██╔╝\n███████║███████║██████╔╝██████╔╝ ╚████╔╝\n██╔══██║██╔══██║██╔═══╝ ██╔═══╝   ╚██╔╝\n██║  ██║██║  ██║██║     ██║        ██║\n╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝        ╚═╝\n\n██╗  ██╗ ██████╗ ██╗     ██╗██████╗  █████╗ ██╗   ██╗███████╗\n██║  ██║██╔═══██╗██║     ██║██╔══██╗██╔══██╗╚██╗ ██╔╝██╔════╝\n███████║██║   ██║██║     ██║██║  ██║███████║ ╚████╔╝ ███████╗\n██╔══██║██║   ██║██║     ██║██║  ██║██╔══██║  ╚██╔╝  ╚════██║\n██║  ██║╚██████╔╝███████╗██║██████╔╝██║  ██║   ██║   ███████║\n╚═╝  ╚═╝ ╚═════╝ ╚══════╝╚═╝╚═════╝ ╚═╝  ╚═╝   ╚═╝   ╚══════╝";
+    const SLEIGH = "      __.--*           \\|/         \\|/         \\|/         \\|/ \n     /____\\    ~~  _____(o>~~  _____(o>~~  _____(o>~~  _____(o@\n    ( o  o )      (_____ /    (_____ /    (_____ /    (_____ / \n \\__ \\ ~~ / __/    /\\  /\\      /\\  /\\      /\\  /\\      /\\  /\\  \n  \\__\\____/__/                                                 \n   ~~======~~                                                  ";
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    bootScreen.classList.add('holiday');
+
+    const ascii = document.getElementById('boot-ascii');
+    if (ascii) ascii.textContent = HOLIDAY_BANNER;
+    const sub = document.getElementById('boot-ascii-sub');
+    const nextYear = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
+    if (sub) sub.textContent = `season's greetings from khoi · see you in ${nextYear}`;
+    bootScreen.classList.add('holiday-ready');
+
+    // Santa + reindeer flying across the screen. Colour Santa's hat and Rudolph's nose.
+    const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const rows = SLEIGH.split('\n').map((row, i) => {
+        let h = esc(row);
+        if (i === 0) h = h.replace('__.--', '<span class="hol-red">__.--</span>').replace('*', '<span class="hol-white">*</span>');
+        if (i === 1) h = h.replace('/____\\', '<span class="hol-red">/____\\</span>');
+        return h.replace('@', '<span class="hol-nose">@</span>');
+    });
+    const sleigh = document.createElement('pre');
+    sleigh.className = 'boot-sleigh' + (reduceMotion ? ' still' : '');
+    sleigh.setAttribute('aria-hidden', 'true');
+    sleigh.innerHTML = rows.join('\n');
+    bootScreen.appendChild(sleigh);
+
+    // Falling snow
+    if (!reduceMotion) {
+        const canvas = document.createElement('canvas');
+        canvas.className = 'boot-snow';
+        bootScreen.appendChild(canvas);
+        const ctx = canvas.getContext('2d');
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const resize = () => {
+            canvas.width = innerWidth * dpr;
+            canvas.height = innerHeight * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        };
+        resize();
+        const flakes = Array.from({ length: Math.round(innerWidth / 9) }, () => ({
+            x: Math.random() * innerWidth,
+            y: Math.random() * innerHeight,
+            r: Math.random() * 1.6 + 0.4,
+            vy: Math.random() * 0.8 + 0.4,
+            drift: Math.random() * Math.PI * 2,
+        }));
+        (function snow() {
+            if (!canvas.isConnected) return;   // boot screen removed → stop
+            ctx.clearRect(0, 0, innerWidth, innerHeight);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+            for (const f of flakes) {
+                f.y += f.vy;
+                f.drift += 0.01;
+                f.x += Math.sin(f.drift) * 0.3;
+                if (f.y > innerHeight + 4) { f.y = -4; f.x = Math.random() * innerWidth; }
+                ctx.beginPath();
+                ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            requestAnimationFrame(snow);
+        })();
+    }
+
+    return [
+        { text: "> Checking the list twice... [OK]", speed: 10, delay: 60 },
+        { text: "> Harnessing reindeer... [4/4]", speed: 10, delay: 180 },
+        { text: "> Initializing Khoi_Mai_Portfolio... [READY]", speed: 10, delay: 120 }
+    ];
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -517,7 +596,7 @@ const SQL_DB = {
     experience: [
         {
             company: 'Tesla',
-            role: 'Incoming Machine Learning Engineer Intern',
+            role: 'MLE Intern',
             period: 'Jan 2027',
             location: 'Palo Alto, CA',
             highlight: 'Charging Data Modeling team'
@@ -948,4 +1027,155 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ─── Career timeline rail ────────────────────────────────────────────────────
+// A line that draws itself down the experience section as you scroll.
+// The first (upcoming) role is drawn as a dashed "forecast" segment.
+(function careerTimeline() {
+    const container = document.querySelector('#work-experience-section .projects-container');
+    if (!container) return;
+    const cells = Array.from(container.querySelectorAll(':scope > .nb-cell-wrapper'));
+    if (cells.length < 2) return;
+
+    container.classList.add('has-timeline');
+    const rail = document.createElement('div');
+    rail.className = 'tl-rail';
+    const fill = document.createElement('div');
+    fill.className = 'tl-fill';
+    const forecast = document.createElement('div');
+    forecast.className = 'tl-forecast';
+    container.append(rail, fill, forecast);
+
+    // Upcoming = a role whose start date is still in the future
+    const isUpcoming = (cell) => {
+        const d = cell.querySelector('.experience-dates');
+        if (!d) return false;
+        const m = d.textContent.trim().match(/^([A-Za-z]{3})[a-z]*\s+(\d{4})/);
+        if (!m) return false;
+        const month = 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[1].toLowerCase()) / 3;
+        return month >= 0 && new Date(+m[2], month, 1) > new Date();
+    };
+    const upcoming = isUpcoming(cells[0]);
+
+    const nodes = cells.map((cell, i) => {
+        const node = document.createElement('span');
+        node.className = 'tl-node';
+        node.setAttribute('aria-hidden', 'true');
+        if (i === 0 && upcoming) {
+            node.classList.add('forecast');
+            const label = document.createElement('span');
+            label.className = 'tl-node-label';
+            label.textContent = 'next';
+            node.appendChild(label);
+        }
+        cell.appendChild(node);
+        return node;
+    });
+
+    // Node y-positions relative to the container (recomputed on resize)
+    let nodeY = [];
+    let height = 0;
+    function measure() {
+        const top = container.getBoundingClientRect().top + window.scrollY;
+        height = container.offsetHeight;
+        nodeY = nodes.map((n) => {
+            const r = n.getBoundingClientRect();
+            return r.top + window.scrollY + r.height / 2 - top;
+        });
+        // Rail and dashes span only from the first to the last node
+        rail.style.top = nodeY[0] + 'px';
+        rail.style.bottom = (height - nodeY[nodeY.length - 1]) + 'px';
+    }
+
+    let ticking = false;
+    function update() {
+        ticking = false;
+        const rect = container.getBoundingClientRect();
+        const anchor = window.innerHeight * 0.55;   // "read head" just below middle
+        const progress = REDUCED_MOTION ? Infinity : anchor - rect.top;
+        const first = nodeY[0];
+        const last = nodeY[nodeY.length - 1];
+        const reach = Math.max(first, Math.min(progress, last));
+
+        // Solid line starts where the forecast segment ends
+        const solidStart = upcoming ? nodeY[1] : first;
+        if (upcoming) {
+            forecast.style.top = first + 'px';
+            forecast.style.height = Math.max(0, Math.min(reach, nodeY[1]) - first) + 'px';
+            forecast.classList.toggle('on', progress >= first);
+        }
+        fill.style.top = solidStart + 'px';
+        fill.style.height = Math.max(0, reach - solidStart) + 'px';
+
+        let current = -1;
+        nodes.forEach((n, i) => {
+            const on = progress >= nodeY[i] - 1;
+            n.classList.toggle('active', on);
+            if (on) current = i;
+        });
+        cells.forEach((c, i) => c.classList.toggle('tl-current', i === current && progress <= last + 200));
+    }
+
+    function onScroll() {
+        if (!ticking) {
+            ticking = true;
+            requestAnimationFrame(update);
+        }
+    }
+
+    measure();
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', () => { measure(); update(); });
+    // Images/fonts can shift layout after load
+    window.addEventListener('load', () => { measure(); update(); });
+    if ('ResizeObserver' in window) new ResizeObserver(() => { measure(); update(); }).observe(container);
+})();
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ─── Count-up metrics ────────────────────────────────────────────────────────
+// Bold numbers in cards (120M+, 89%, 35K+ …) count up from 0 when scrolled in.
+(function countUps() {
+    const targets = [];
+    document.querySelectorAll('.project-card-text strong').forEach((el) => {
+        const m = el.textContent.trim().match(/^(\d+(?:\.\d+)?)(.*)$/);
+        if (!m) return;
+        const final = el.textContent;
+        el.classList.add('count-up');
+        el.style.minWidth = final.length + 'ch';
+        targets.push({ el, value: parseFloat(m[1]), decimals: (m[1].split('.')[1] || '').length, suffix: m[2], final });
+    });
+    if (!targets.length || REDUCED_MOTION || !('IntersectionObserver' in window)) return;
+
+    targets.forEach((t) => { t.el.textContent = '0' + t.suffix; });
+
+    const DURATION = 1400;
+    const ease = (x) => 1 - Math.pow(1 - x, 3);
+
+    function run(t) {
+        const start = performance.now();
+        function frame(now) {
+            const p = Math.min(1, (now - start) / DURATION);
+            t.el.textContent = (t.value * ease(p)).toFixed(t.decimals) + t.suffix;
+            if (p < 1) requestAnimationFrame(frame);
+            else t.el.textContent = t.final;
+        }
+        requestAnimationFrame(frame);
+    }
+
+    const io = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            io.unobserve(entry.target);
+            const t = targets.find((x) => x.el === entry.target);
+            // Small delay so it starts after the notebook cell "executes"
+            if (t) setTimeout(() => run(t), 450);
+        });
+    }, { threshold: 1, rootMargin: '0px 0px -10% 0px' });
+
+    targets.forEach((t) => io.observe(t.el));
+})();
 // ─────────────────────────────────────────────────────────────────────────────

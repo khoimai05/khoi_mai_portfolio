@@ -1174,3 +1174,205 @@ body {
     gap: 4px;
   }
 }
+
+
+/* ─── Career timeline rail ───────────────────────────────────────────────── */
+
+.projects-container.has-timeline {
+  position: relative;
+  padding-left: 44px;
+}
+
+.tl-rail,
+.tl-fill,
+.tl-forecast {
+  position: absolute;
+  left: 14px;
+  width: 2px;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.tl-rail {
+  top: 0;
+  bottom: 0;
+  background: rgba(207, 185, 145, 0.12);
+}
+
+.tl-fill {
+  top: 0;
+  height: 0;
+  background: linear-gradient(180deg, #CFB991, rgba(207, 185, 145, 0.55));
+  box-shadow: 0 0 10px rgba(207, 185, 145, 0.35);
+}
+
+/* Dashed "forecast" segment between the upcoming role and the current one */
+.tl-forecast {
+  top: 0;
+  height: 0;
+  background: repeating-linear-gradient(180deg, #CFB991 0 6px, transparent 6px 12px);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.tl-forecast.on {
+  opacity: 1;
+}
+
+.tl-node {
+  position: absolute;
+  left: -36px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  border-radius: 50%;
+  border: 2px solid rgba(207, 185, 145, 0.35);
+  background: #141414;
+  transition: border-color 0.35s ease, background 0.35s ease, transform 0.35s ease, box-shadow 0.35s ease;
+  z-index: 1;
+}
+
+.tl-node.active {
+  border-color: #CFB991;
+  background: #CFB991;
+  box-shadow: 0 0 0 4px rgba(207, 185, 145, 0.15);
+}
+
+.nb-cell-wrapper.tl-current .tl-node {
+  transform: scale(1.25);
+  box-shadow: 0 0 0 6px rgba(207, 185, 145, 0.18);
+}
+
+/* Upcoming role: hollow, dashed, pulsing */
+.tl-node.forecast {
+  border-style: dashed;
+  background: #141414;
+}
+
+.tl-node.forecast.active {
+  background: #141414;
+  animation: tl-pulse 2s ease-in-out infinite;
+}
+
+.tl-node-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  font-family: 'Fira Code', monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #CFB991;
+  white-space: nowrap;
+}
+
+@keyframes tl-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(207, 185, 145, 0.45); }
+  50% { box-shadow: 0 0 0 8px rgba(207, 185, 145, 0); }
+}
+
+@media only screen and (max-width: 600px) {
+  .projects-container.has-timeline {
+    padding-left: 28px;
+  }
+  .tl-rail, .tl-fill, .tl-forecast {
+    left: 5px;
+  }
+  .tl-node {
+    left: -28px;
+    width: 12px;
+    height: 12px;
+    margin-top: -6px;
+  }
+}
+
+
+/* ─── Count-up metrics ───────────────────────────────────────────────────── */
+
+.count-up {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .tl-node.forecast.active {
+    animation: none;
+  }
+}
+
+
+/* ─── Holiday boot screen (Dec 1 – Jan 2) ────────────────────────────────── */
+
+#boot-screen.holiday #boot-ascii {
+  color: #e5484d;
+  font-size: clamp(6px, 2.2vw, 13px);
+  text-shadow: 0 0 14px rgba(229, 72, 77, 0.55), 0 0 4px rgba(229, 72, 77, 0.35);
+}
+
+#boot-screen.holiday .boot-text-container {
+  position: relative;
+  z-index: 2;
+}
+
+.boot-snow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.boot-sleigh {
+  position: absolute;
+  top: 9vh;
+  left: 0;
+  margin: 0;
+  z-index: 3;
+  font-family: Menlo, Consolas, 'Courier New', monospace;
+  font-size: clamp(9px, 2.4vw, 14px);
+  line-height: 1.1;
+  color: #CFB991;
+  text-shadow: 0 0 6px rgba(207, 185, 145, 0.35);
+  white-space: pre;
+  transform: translateX(-100%);
+  animation: sleigh-fly 2.9s linear 0.1s forwards, sleigh-bob 0.7s ease-in-out infinite alternate;
+}
+
+.boot-sleigh.still {
+  left: 50%;
+  transform: translateX(-50%);
+  animation: none;
+}
+
+.boot-sleigh .hol-red { color: #e5484d; text-shadow: 0 0 6px rgba(229, 72, 77, 0.5); }
+.boot-sleigh .hol-white { color: #fff; }
+.boot-sleigh .hol-nose {
+  color: #ff3b3b;
+  text-shadow: 0 0 6px #ff3b3b, 0 0 14px rgba(255, 59, 59, 0.8);
+  animation: rudolph-glow 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes sleigh-fly {
+  from { left: 0; transform: translateX(-100%); }
+  to   { left: 100%; transform: translateX(0); }
+}
+
+@keyframes sleigh-bob {
+  from { margin-top: 0; }
+  to   { margin-top: -8px; }
+}
+
+@keyframes rudolph-glow {
+  from { opacity: 0.65; }
+  to   { opacity: 1; }
+}
+
+/* Hide the default KM logo until the holiday banner has been swapped in */
+#boot-screen.holiday:not(.holiday-ready) #boot-ascii,
+#boot-screen.holiday:not(.holiday-ready) #boot-ascii-sub {
+  visibility: hidden;
+}
