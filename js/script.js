@@ -518,14 +518,14 @@ const SQL_DB = {
         {
             company: 'Tesla',
             role: 'Incoming Machine Learning Engineer Intern',
-            period: 'Incoming',
-            location: '',
+            period: 'Jan 2027',
+            location: 'Palo Alto, CA',
             highlight: 'Charging Data Modeling team'
         },
         {
             company: 'Uber',
             role: 'Applied Science Intern',
-            period: 'Aug 2026 – Present',
+            period: 'Sep 2026 – Dec 2026',
             location: 'Chicago, IL',
             highlight: 'Freight Pricing Applications: pricing and optimization models for the Brokerage Marketplace; forecasting and experimentation across SQL/Python pipelines for real-time freight pricing'
         },
