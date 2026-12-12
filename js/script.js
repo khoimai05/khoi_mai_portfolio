@@ -225,7 +225,7 @@ if (myWorkLink && workExperienceSection) {
 const projectsContainers = document.querySelectorAll('.projects-container');
 
 const observerOptions = {
-    threshold: 0.1,
+    threshold: 0,
     rootMargin: '0px 0px -50px 0px'
 };
 
@@ -506,7 +506,9 @@ const sectionObserver = new IntersectionObserver((entries) => {
             entry.target.classList.add('visible');
         }
     });
-}, { threshold: 0.2 });
+// threshold 0 + bottom margin: reveal when the section's top enters the screen.
+// (A ratio threshold never fires for sections taller than a few screens, e.g. on phones.)
+}, { threshold: 0, rootMargin: '0px 0px -12% 0px' });
 
 if (aboutSection) {
     sectionObserver.observe(aboutSection);
