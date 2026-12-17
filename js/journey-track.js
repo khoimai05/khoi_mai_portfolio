@@ -343,39 +343,105 @@ float wetNoise(vec2 p) {
     new Builder().fence(-RUNOFF, -0.01, null).fence(RUNOFF, -0.01, null)
       .mesh(new THREE.MeshStandardMaterial({ color: 0x0c0d12, roughness: 1, side: THREE.DoubleSide }));
 
+    // Trackside boards belong to the place, the way a street circuit brands by city:
+    // each corner's stretch of wall carries its city and year, Purdue's start carries
+    // Boiler Up, and the walls in between are plain, striped in that sector's colour.
     const PANEL = 6; // metres per board
-    const boards = [
-      { bg: '#0b0b0d', fg: '#CFB991', text: 'BOILER UP' },
-      { bg: '#CFB991', fg: '#0b0b0d', text: 'WEST LAFAYETTE' },
-      { bg: '#e9e6df', fg: '#0b0b0d', text: 'DATA SCIENCE' },
-      { bg: '#0b0b0d', fg: '#e9e6df', text: 'KHOI MAI' },
-      { bg: '#7a1c22', fg: '#f2efe8', text: 'COMPUTER SCIENCE' },
-      { bg: '#0b0b0d', fg: '#CFB991', text: 'EST. 1869' }
-    ];
-    const boardTex = canvasTex(768 * boards.length, 128, (c) => {
-      boards.forEach((b, i) => {
-        const x0 = i * 768;
-        c.fillStyle = b.bg; c.fillRect(x0, 0, 768, 128);
-        c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x0, 0, 3, 128); c.fillRect(x0 + 765, 0, 3, 128);   // panel joints
-        c.fillStyle = 'rgba(255,255,255,0.06)'; c.fillRect(x0, 0, 768, 10);
-        c.fillStyle = b.fg;
-        let size = 76;
-        c.fontStretch = 'semi-condensed';
-        do { c.font = `800 ${size}px "Archivo", "Inter", sans-serif`; size -= 2; } while (c.measureText(b.text).width > 640);
-        c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillText(b.text, x0 + 384, 68);
-        // weathering
-        for (let k = 0; k < 500; k++) { c.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`; c.fillRect(x0 + Math.random() * 768, Math.random() * 128, 2, 2); }
-        const g = c.createLinearGradient(0, 96, 0, 128);
-        g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.4)');
-        c.fillStyle = g; c.fillRect(x0, 96, 768, 32);
+    const CELL_W = 768, CELL_H = 128, COLS = 4, ROWS = 4;
+    const hexOf = n => '#' + new THREE.Color(n).getHexString();
+    const cells = [];   // { draw(c, x0, y0) }
+    const cell = draw => cells.push(draw) - 1;
+    const boardFont = (c, text, weight, max, start) => {
+      let size = start;
+      c.fontStretch = 'semi-condensed';
+      do { c.font = `${weight} ${size}px "Archivo", "Inter", sans-serif`; size -= 2; } while (c.measureText(text).width > max && size > 20);
+    };
+    const chevron = {}, plain = {};
+    for (const sec of [1, 2, 3]) {
+      const col = hexOf(SECTOR_COLORS[sec]);
+      chevron[sec] = cell((c, x0, y0) => {
+        c.fillStyle = '#0b0b0d'; c.fillRect(x0, y0, CELL_W, CELL_H);
+        c.fillStyle = col;
+        for (let k = 0; k < 6; k++) {
+          const x = x0 + 70 + k * 112;
+          c.beginPath(); c.moveTo(x, y0 + 22); c.lineTo(x + 46, y0 + 22); c.lineTo(x + 92, y0 + 64);
+          c.lineTo(x + 46, y0 + 106); c.lineTo(x, y0 + 106); c.lineTo(x + 46, y0 + 64); c.closePath(); c.fill();
+        }
       });
-    }, { repeat: true });
+      plain[sec] = cell((c, x0, y0) => {
+        c.fillStyle = '#0b0b0d'; c.fillRect(x0, y0, CELL_W, CELL_H);
+        c.fillStyle = col; c.fillRect(x0, y0 + CELL_H - 20, CELL_W, 8);
+      });
+    }
+    // a place board: the city large, the year in the sector's colour
+    const placeBoard = (city, year, sec, inverse = false) => cell((c, x0, y0) => {
+      const col = sec ? hexOf(SECTOR_COLORS[sec]) : '#CFB991';
+      c.fillStyle = inverse ? col : '#0b0b0d'; c.fillRect(x0, y0, CELL_W, CELL_H);
+      c.textBaseline = 'middle';
+      boardFont(c, city, 800, year ? 470 : 660, 84);
+      const cw = c.measureText(city).width;
+      let yw = 0;
+      if (year) { boardFont(c, year, 700, 160, 56); yw = c.measureText(year).width + 30; }
+      const start = x0 + (CELL_W - cw - yw) / 2;
+      boardFont(c, city, 800, year ? 470 : 660, 84);
+      c.textAlign = 'left';
+      c.fillStyle = inverse ? '#0b0b0d' : '#f2f1ec';
+      c.fillText(city, start, y0 + 68);
+      if (year) {
+        boardFont(c, year, 700, 160, 56);
+        c.fillStyle = inverse ? '#0b0b0d' : col;
+        c.fillText(year, start + cw + 30, y0 + 70);
+      }
+    });
+    const purdue = [placeBoard('Boiler Up', '', 0), placeBoard('West Lafayette', '', 0, true)];
+    // one place per corner, by stop index (Algoverse was remote)
+    const CITY = { 1: ['Saigon', '2024'], 2: ['Remote', '2025'], 3: ['Saigon', '2025'], 4: ['Carmel', '2026'], 5: ['Chicago', '2026'], 6: ['Palo Alto', '2027'] };
+    const cornerCells = {};
+    STOPS.forEach((st, i) => { if (CITY[i]) cornerCells[i] = placeBoard(CITY[i][0], CITY[i][1], st.sector); });
+
+    const boardTex = canvasTex(CELL_W * COLS, CELL_H * ROWS, (c) => {
+      cells.forEach((draw, i) => {
+        const x0 = (i % COLS) * CELL_W, y0 = Math.floor(i / COLS) * CELL_H;
+        draw(c, x0, y0);
+        c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x0, y0, 3, CELL_H); c.fillRect(x0 + CELL_W - 3, y0, 3, CELL_H);   // panel joints
+        c.fillStyle = 'rgba(255,255,255,0.05)'; c.fillRect(x0, y0, CELL_W, 8);
+        for (let k = 0; k < 400; k++) { c.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`; c.fillRect(x0 + Math.random() * CELL_W, y0 + Math.random() * CELL_H, 2, 2); }
+        const gr = c.createLinearGradient(0, y0 + 96, 0, y0 + CELL_H);
+        gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.4)');
+        c.fillStyle = gr; c.fillRect(x0, y0 + 96, CELL_W, 32);
+      });
+    });
+
+    // which board a panel shows, from where it sits on the lap
+    const metresFrom = (u, at) => Math.abs(((u - at + 1.5) % 1) - 0.5) * LENGTH;
+    function boardAt(p, nPanels) {
+      const u = (p + 0.5) / nPanels;
+      if (metresFrom(u, 0) < 42) return purdue[p % 2];
+      for (const [i, c] of Object.entries(cornerCells)) {
+        if (metresFrom(u, STOPS[i].u) < 30) return p % 3 === 1 ? chevron[STOPS[i].sector] : c;
+      }
+      const sec = sectorAt(u);
+      return p % 4 === 0 ? chevron[sec] : plain[sec];
+    }
+    function boardWall(off, flip) {
+      const b = new Builder();
+      const nPanels = Math.round(LENGTH / PANEL), SEG = 6, steps = nPanels * SEG;
+      for (let k = 0; k < steps; k++) {
+        const p = Math.floor(k / SEG), f0 = (k % SEG) / SEG, f1 = (k % SEG + 1) / SEG;
+        const id = boardAt(p, nPanels), col = id % COLS, row = Math.floor(id / COLS);
+        const uA = (col + (flip ? 1 - f0 : f0)) / COLS, uB = (col + (flip ? 1 - f1 : f1)) / COLS;
+        const v0 = 1 - (row + 1) / ROWS + 0.006, v1 = 1 - row / ROWS - 0.006;   // inset so mipmaps don't pick up the next row
+        const a = at(k / steps, off, 0), bb = at((k + 1) / steps, off, 0);
+        const a2 = a.clone().setY(a.y + 1.05), b2 = bb.clone().setY(bb.y + 1.05);
+        b.tri(a, bb, b2, null, null, null, [uA, v0], [uB, v0], [uB, v1]);
+        b.tri(a, b2, a2, null, null, null, [uA, v0], [uB, v1], [uA, v1]);
+      }
+      return b;
+    }
     const wallMat = new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.7, side: THREE.FrontSide });
-    const uLen = PANEL * boards.length;
     // one face per side, each wound so its front faces the track and text reads left to right
-    new Builder().fence(-RUNOFF, 0, 1.05, { uLen, flipU: false }).mesh(wallMat, { receive: true });
-    new Builder().fence(RUNOFF, 0, 1.05, { uLen, flipU: true }).mesh(wallMat, { receive: true });
+    boardWall(-RUNOFF, false).mesh(wallMat, { receive: true });
+    boardWall(RUNOFF, true).mesh(wallMat, { receive: true });
     // backs and caps in plain concrete
     const concrete = new THREE.MeshStandardMaterial({ color: 0x55565a, roughness: 0.9, side: THREE.DoubleSide });
     new Builder()
