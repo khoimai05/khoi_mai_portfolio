@@ -673,3 +673,39 @@ a.icon-link {
   opacity: 0.015;
   background-repeat: repeat;
 }
+/* ── The parked car: a quiet way into the Journey page ─────────────────────── */
+#pit-car {
+  display: block;
+  width: 64px;
+  height: 22px;
+  margin-top: 4px;
+  opacity: 0.55;
+  transition: opacity 0.3s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+#pit-car svg { display: block; overflow: visible; }
+#pit-car .pc-gold { fill: #CFB991; }
+#pit-car .pc-dark { fill: #121212; }
+/* on the dark page the black parts need an edge to show up */
+body:not(.light-mode) #pit-car .pc-dark { fill: #0a0a0a; stroke: rgba(207, 185, 145, 0.75); stroke-width: 0.6; }
+#pit-car .pc-tail { fill: #ff3b3b; opacity: 0; transition: opacity 0.2s ease; }
+#pit-car .pc-shadow { fill: rgba(0, 0, 0, 0.5); }
+body.light-mode #pit-car .pc-shadow { fill: rgba(0, 0, 0, 0.18); }
+#pit-car:hover, #pit-car:focus-visible { opacity: 1; }
+#pit-car:focus-visible { outline: 2px solid #CFB991; outline-offset: 6px; border-radius: 4px; }
+/* hover: it idles, shaking on its springs, tail light on */
+#pit-car:hover .pc-body { animation: pc-idle 0.09s linear infinite alternate; }
+#pit-car:hover .pc-tail, #pit-car.is-leaving .pc-tail { opacity: 1; }
+@keyframes pc-idle { from { transform: translateY(0); } to { transform: translateY(-0.6px); } }
+/* click: it squats, then launches off the right of the screen */
+#pit-car.is-leaving { opacity: 1; }
+#pit-car.is-leaving svg { animation: pc-launch 0.85s cubic-bezier(0.55, 0, 0.9, 0.4) forwards; }
+#pit-car.is-leaving .pc-body { animation: none; }
+@keyframes pc-launch {
+  0% { transform: translateX(0) rotate(0); }
+  15% { transform: translateX(-3px) rotate(-2deg); }
+  100% { transform: translateX(110vw) rotate(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #pit-car:hover .pc-body, #pit-car.is-leaving svg { animation: none; }
+}

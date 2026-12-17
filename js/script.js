@@ -1188,3 +1188,19 @@ const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').mat
     targets.forEach((t) => io.observe(t.el));
 })();
 // ─────────────────────────────────────────────────────────────────────────────
+
+// ─── The parked car in the footer ────────────────────────────────────────────
+// Click it and it launches off screen before the Journey page loads.
+document.addEventListener('DOMContentLoaded', () => {
+    const car = document.getElementById('pit-car');
+    if (!car) return;
+    car.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;   // new tab: just follow the link
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        e.preventDefault();
+        car.classList.add('is-leaving');
+        setTimeout(() => { window.location.href = car.href; }, 650);
+    });
+    // coming back with the browser's back button: park it again
+    window.addEventListener('pageshow', () => car.classList.remove('is-leaving'));
+});
