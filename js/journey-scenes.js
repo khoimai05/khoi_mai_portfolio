@@ -1418,8 +1418,9 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
   // each bay fills with that cab's charge.
   {
     const idx = 6, stop = stops[idx];
-    const g = place(stop.u + ALONG, stop.outer, 17, 15);
+    const g = place(stop.u + ALONG, stop.outer, 15, 14);
     const R_ROAD = 12.4, R_BAY = 8, R_POST = 6.3, BAYS = 8;
+    const HALO_Y = 7.4, R_HALO = R_BAY + 0.6;
     const TAU = Math.PI * 2;
 
     // ── the plaza: polished dark stone, ring road around it ──
@@ -1434,23 +1435,80 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
 
     // ── the halo, the memorable thing: a ring of light over the bays ──
     const halo = new THREE.Group();
-    halo.position.y = 5;
+    halo.position.y = HALO_Y;
     g.add(halo);
-    add(halo, new THREE.TorusGeometry(R_BAY, 0.11, 10, 160), glow(0xffffff, 2.3)).rotation.x = Math.PI / 2;
-    add(halo, new THREE.TorusGeometry(R_BAY, 0.5, 8, 120), additive(0xffffff, 1, 0.03)).rotation.x = Math.PI / 2;
+    add(halo, new THREE.TorusGeometry(R_HALO, 0.13, 12, 200), glow(0xffffff, 1.9)).rotation.x = Math.PI / 2;
+    add(halo, new THREE.TorusGeometry(R_HALO, 0.55, 8, 140), additive(0xffffff, 1, 0.015)).rotation.x = Math.PI / 2;
+    // a thin red ring tucked just under the white one
+    add(halo, new THREE.TorusGeometry(R_HALO + 0.05, 0.045, 8, 200), glow(0xe31937, 3), 0, -0.42, 0).rotation.x = Math.PI / 2;
+
+    // the light curtain: a drum of light falling from the ring, streaked like light through haze
+    {
+      const curtain = canvasTex(1024, 256, (c, w, h) => {
+        c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
+        for (let i = 0; i < 260; i++) {
+          const x = Math.random() * w, bw = 1 + Math.random() * 4, a = 0.08 + Math.random() * 0.4;
+          const gr = c.createLinearGradient(0, 0, 0, h);
+          gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(0.55, `rgba(255,255,255,${a * 0.25})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+          c.fillStyle = gr; c.fillRect(x, 0, bw, h * (0.5 + Math.random() * 0.5));
+        }
+        const fade = c.createLinearGradient(0, 0, 0, h);
+        fade.addColorStop(0, 'rgba(255,255,255,0.35)'); fade.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = fade; c.fillRect(0, 0, w, h);
+      }, { repeat: true });
+      curtain.tex.wrapS = THREE.RepeatWrapping;
+      const drum = add(g, new THREE.CylinderGeometry(R_HALO, R_HALO, HALO_Y - 0.2, 128, 1, true),
+        new THREE.MeshBasicMaterial({ map: curtain.tex, color: hdr(0xffffff, 0.22), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+        0, (HALO_Y - 0.2) / 2 + 0.1, 0);
+      updaters.push((t) => { if (!REDUCED) curtain.tex.offset.x = t * 0.004; });
+      void drum;
+      // where it lands: a soft ring of light on the polished floor
+      const pool = canvasTex(512, 512, (c, w, h) => {
+        const rr = w / 2, k = R_HALO / (R_HALO + 3);
+        const gr = c.createRadialGradient(rr, rr, 0, rr, rr, rr);
+        gr.addColorStop(0, 'rgba(255,255,255,0.10)'); gr.addColorStop(k - 0.16, 'rgba(255,255,255,0.14)');
+        gr.addColorStop(k, 'rgba(255,255,255,0.75)'); gr.addColorStop(k + 0.1, 'rgba(255,255,255,0.05)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = gr; c.fillRect(0, 0, w, h);
+      });
+      const fp = add(g, new THREE.PlaneGeometry((R_HALO + 3) * 2, (R_HALO + 3) * 2),
+        new THREE.MeshBasicMaterial({ map: pool.tex, color: hdr(0xfff6f0, 0.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0.12, 0);
+      fp.rotation.x = -Math.PI / 2;
+    }
+
     const steel = std(0x3a3c42, { metalness: 0.8, roughness: 0.35 });
     for (let k = 0; k < 3; k++) {          // three slim masts hold it, leaning in
       const a = k * TAU / 3 + 0.5;
-      const base = new THREE.Vector3(Math.cos(a) * (R_BAY + 2.2), 0, Math.sin(a) * (R_BAY + 2.2));
-      const top = new THREE.Vector3(Math.cos(a) * R_BAY, 5, Math.sin(a) * R_BAY);
-      const mast = add(g, new THREE.CylinderGeometry(0.06, 0.12, base.distanceTo(top), 8), steel);
+      const base = new THREE.Vector3(Math.cos(a) * (R_HALO + 2.6), 0, Math.sin(a) * (R_HALO + 2.6));
+      const top = new THREE.Vector3(Math.cos(a) * R_HALO, HALO_Y, Math.sin(a) * R_HALO);
+      const mast = add(g, new THREE.CylinderGeometry(0.07, 0.14, base.distanceTo(top), 8), steel);
       mast.position.lerpVectors(base, top, 0.5);
       mast.lookAt(top);
       mast.rotateX(Math.PI / 2);
     }
-    const light = new THREE.PointLight(0xfff4f0, 70, 26, 1.6);
-    light.position.set(0, 5.4, 0);
+    const light = new THREE.PointLight(0xfff4f0, 95, 30, 1.6);
+    light.position.set(0, HALO_Y - 0.8, 0);
     g.add(light);
+
+    // ── the foothills behind: Palo Alto is at the edge of the hills, not downtown ──
+    {
+      const hills = new THREE.Shape();
+      const W = 170, Z = -52;
+      hills.moveTo(-W / 2, 0);
+      for (let i = 0; i <= 60; i++) {
+        const x = -W / 2 + (i / 60) * W;
+        const y = 9 + Math.sin(i * 0.23) * 3.5 + Math.sin(i * 0.61 + 1.3) * 1.6 + Math.sin(i * 1.7) * 0.5;
+        hills.lineTo(x, y);
+      }
+      hills.lineTo(W / 2, 0);
+      add(g, new THREE.ShapeGeometry(hills), new THREE.MeshBasicMaterial({ color: 0x07080c }), 0, -0.1, Z);
+      const houses = glow(0xffc27a, 2.2);
+      for (let i = 0; i < n(46, 24); i++) {
+        const x = -W / 2 + 8 + Math.random() * (W - 16);
+        const ix = (x + W / 2) / W * 60;
+        const top = 9 + Math.sin(ix * 0.23) * 3.5 + Math.sin(ix * 0.61 + 1.3) * 1.6;
+        add(g, new THREE.BoxGeometry(0.35, 0.22, 0.1), houses, x, 0.8 + Math.random() * (top - 2), Z + 0.3);
+      }
+    }
 
     // ── bays: a pad on the floor and a pillar that fills with charge ──
     const padRing = glow(0xe31937, 2);
@@ -1523,7 +1581,7 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
       add(c, barGeoF, headM, 0, 0.53, 2.0);
       add(c, barGeoR, tailM, 0, 0.72, -1.99);
       const roof = add(c, new THREE.BoxGeometry(0.06, 0.02, 0.9), roofIdle, 0, 1.165, -0.3);
-      c.scale.setScalar(0.88);
+      c.scale.setScalar(1.0);
       g.add(c);
       return { g: c, roof };
     }

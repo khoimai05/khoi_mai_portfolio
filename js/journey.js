@@ -71,11 +71,11 @@ const STOPS = [
   },
   {
     num: 'T6', code: 'TSL', short: 'Tesla', year: '2027', apex: 12, sector: 3,
-    cam: { dist: 10, up: 11, toward: 0.85, lookUp: -2 },   // close on the plaza, under the halo
+    cam: { dist: 9, up: 9.5, toward: 0.8, lookUp: 1.5 },   // just above the ring, so it reads as a ring, with the sky behind
     company: 'Tesla', role: 'MLE Intern', meta: 'Jan 2027 · Palo Alto, CA',
     note: 'charging data modeling team',
     img: './assets/images/tesla.avif',
-    scene: 'a Cybercab charging plaza: cabs circle under a ring of light and peel off onto wireless bays when the model calls them in'
+    scene: 'a Cybercab charging plaza below the Palo Alto foothills: light falls from a ring over the bays, and cabs peel off the loop onto wireless pads when the model calls them in'
   }
 ];
 const TURNS = STOPS.length - 1;
