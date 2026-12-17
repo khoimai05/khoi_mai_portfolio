@@ -29,7 +29,7 @@ const STOPS = [
     company: 'OCB', about: 'Orient Commercial Bank', role: 'Data Scientist Intern', meta: 'May 2024 – Aug 2024 · Ho Chi Minh City, VN',
     note: 'pharmacy scoring model ranking <strong>35K+</strong> prospects across <strong>20+</strong> provinces',
     img: './assets/images/ocb-websosc-heroimg555.webp',
-    scene: 'a bank in Saigon: marble columns, a vault that opens as you arrive, and 20 provinces ranked in stacks of gold, laid out in the shape of Vietnam'
+    scene: 'a bank data desk in Saigon: a wall of screens ranking pharmacy prospects by province, under the OCB tower'
   },
   {
     num: 'T2', code: 'ALG', short: 'Algoverse', year: '2025', apex: 4, sector: 1,
@@ -40,15 +40,15 @@ const STOPS = [
   },
   {
     num: 'T3', code: 'ANT', short: 'Antsomi', year: '2025', apex: 6, sector: 2,
-    company: 'Antsomi', about: 'marketing technology company', role: 'Data Scientist Intern', meta: 'Jun 2025 – Aug 2025 · Ho Chi Minh City, VN',
+    cam: { dist: 11, up: 15, toward: 0.85, lookUp: -3 },   // a low, wide market: look down into it over the fence
+    company: 'Antsomi', about: 'Marketing Technology Company', role: 'Data Scientist Intern', meta: 'Jun 2025 – Aug 2025 · Ho Chi Minh City, VN',
     note: '<strong>89%</strong> accuracy prospect model on <strong>3M+</strong> interactions',
     img: './assets/images/antsomi_new.jpg',
-    cam: { dist: 10.5, up: 7.5, toward: 0.7 },
-    scene: 'a customer data platform under Saigon lanterns: six channels stream into one funnel, and the few that come out the bottom are scored prospects'
+    scene: 'a Saigon night market: every stall a channel, threads tie each shopper’s visits into one profile, and the likely buyers turn gold'
   },
   {
     num: 'T4', code: 'ZOT', short: 'Zotec', year: '2026', apex: 8, sector: 2,
-    company: 'Zotec', about: 'medical billing company', role: 'Data Scientist Intern', meta: 'Jun 2026 – Aug 2026 · Carmel, IN',
+    company: 'Zotec', about: 'Medical Billing Company', role: 'Data Scientist Intern', meta: 'Jun 2026 – Aug 2026 · Carmel, IN',
     note: '<strong>13</strong>-day ML retraining across <strong>120M+</strong> claims',
     img: './assets/images/zotec.png',
     scene: 'Carmel, the roundabout capital: claims ride up the model at the centre and come out paid, while 13 lamps count the retraining days'
@@ -58,14 +58,14 @@ const STOPS = [
     company: 'Uber Freight', about: 'Carrier Pricing', role: 'Applied Science Intern', meta: 'Sep 2026 – Dec 2026 · Chicago, IL',
     note: 'carrier pricing and optimization for the brokerage marketplace',
     img: './assets/images/uber chicago.jpg',
-    scene: 'Chicago: a bundled-tube tower, the Bean, live spot rates, and carrier lanes running out of the city'
+    scene: 'the Jane Byrne Interchange, with the Old Post Office behind it where the office was: trucks on every ramp, lane prices locking in'
   },
   {
     num: 'T6', code: 'TSL', short: 'Tesla', year: '2027', apex: 12, sector: 3,
     company: 'Tesla', role: 'MLE Intern', meta: 'Jan 2027 · Palo Alto, CA',
     note: 'charging data modeling team',
     img: './assets/images/tesla.avif',
-    scene: 'Palo Alto: a solar-roofed supercharger site, cars on charge, a live charging curve, and El Palo Alto'
+    scene: 'a Cybercab depot: the fleet circulates and pulls onto wireless pads when the model says it will run low'
   }
 ];
 const TURNS = STOPS.length - 1;
