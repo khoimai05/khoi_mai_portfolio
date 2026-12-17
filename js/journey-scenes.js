@@ -1334,6 +1334,80 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
         drawSign();
       }
     });
+
+    // ── the 'L': an elevated line on a steel trestle beyond the interstate ──
+    {
+      const L_Z = -27.5, L_Y = 7.4, SPAN = 130;
+      const steel = std(0x2c3532, { metalness: 0.6, roughness: 0.55 });
+      const deck = new THREE.Group();
+      deck.position.set(0, 0, L_Z);
+      g.add(deck);
+      for (const s of [-1, 1]) add(deck, new THREE.BoxGeometry(SPAN, 0.7, 0.32), steel, 0, L_Y - 0.35, s * 1.5);
+      for (let x = -SPAN / 2; x <= SPAN / 2; x += 1.2) add(deck, new THREE.BoxGeometry(0.22, 0.12, 3.6), steel, x, L_Y + 0.06, 0);
+      for (const s of [-0.72, 0.72]) add(deck, new THREE.BoxGeometry(SPAN, 0.08, 0.08), std(0x8e9196, { metalness: 0.9, roughness: 0.25 }), 0, L_Y + 0.16, s);
+      // bents: paired columns with cross-bracing, the way the Loop's structure looks from the street
+      for (let x = -SPAN / 2 + 4; x < SPAN / 2; x += 9) {
+        for (const s of [-1, 1]) add(deck, new THREE.BoxGeometry(0.34, L_Y - 0.7, 0.34), steel, x, (L_Y - 0.7) / 2, s * 1.5);
+        add(deck, new THREE.BoxGeometry(0.2, 0.3, 3.3), steel, x, L_Y - 0.85, 0);
+        // a lamp hung under the deck at every bent, so the structure reads at night
+        add(deck, new THREE.BoxGeometry(0.5, 0.12, 0.3), glow(0xffb45a, 2.6), x + 4.5, L_Y - 0.78, 0);
+        const pl = add(deck, new THREE.CircleGeometry(3.4, 20), additive(0xffa040, 1, 0.018), x + 4.5, 0.15, 0);
+        pl.rotation.x = -Math.PI / 2;
+        for (const d of [-1, 1]) {
+          const br = add(deck, new THREE.BoxGeometry(0.1, Math.hypot(L_Y - 1.4, 3), 0.1), steel, x, (L_Y - 1.4) / 2 + 0.2, 0);
+          br.rotation.x = d * Math.atan2(3, L_Y - 1.4);
+        }
+      }
+
+      // the train: four stainless cars, a lit band of windows down each side
+      const body = std(0xb9bcc2, { metalness: 0.85, roughness: 0.32 });
+      const winMat = glow(0xfff0d6, 1.15);
+      const blueS = glow(0x2f6fd6, 0.7), redS = glow(0xd4203a, 0.7);
+      const sign = canvasTex(256, 64, (c, w, h) => {
+        c.fillStyle = '#120c04'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#ffb53a'; c.font = `700 40px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText('Loop', w / 2, h / 2 + 2);
+      }).tex;
+      const train = new THREE.Group();
+      deck.add(train);
+      const CAR = 10.5, GAP = 0.5, CARS = 4;
+      for (let k = 0; k < CARS; k++) {
+        const car = new THREE.Group();
+        car.position.x = -k * (CAR + GAP);
+        train.add(car);
+        add(car, new THREE.BoxGeometry(CAR, 2.5, 2.7), body, 0, L_Y + 1.65, 0);
+        add(car, new THREE.BoxGeometry(CAR - 0.4, 0.2, 2.5), std(0x8f9297, { metalness: 0.8, roughness: 0.4 }), 0, L_Y + 3.0, 0);
+        for (const s of [-1, 1]) {
+          for (let w = 0; w < 6; w++) add(car, new THREE.BoxGeometry(1.15, 0.7, 0.04), winMat, -CAR / 2 + 1.35 + w * 1.56, L_Y + 2.05, s * 1.37);
+          add(car, new THREE.BoxGeometry(CAR - 0.1, 0.08, 0.04), blueS, 0, L_Y + 1.45, s * 1.37);
+          add(car, new THREE.BoxGeometry(CAR - 0.1, 0.08, 0.04), redS, 0, L_Y + 1.33, s * 1.37);
+        }
+        for (const bx of [-CAR / 2 + 1.6, CAR / 2 - 1.6]) add(car, new THREE.BoxGeometry(2.2, 0.5, 2.2), std(0x16181b, { roughness: 0.7 }), bx, L_Y + 0.42, 0);
+      }
+      // the front: headlights and the destination sign; the back: tail lights
+      const head = train.children[0], tail = train.children[CARS - 1];
+      add(head, new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: sign, color: hdr(0xffffff, 1.4) }), CAR / 2 + 0.01, L_Y + 2.45, 0).rotation.y = Math.PI / 2;
+      for (const s of [-0.75, 0.75]) {
+        add(head, new THREE.BoxGeometry(0.06, 0.22, 0.3), glow(0xffffff, 4), CAR / 2 + 0.03, L_Y + 1.0, s);
+        add(tail, new THREE.BoxGeometry(0.06, 0.22, 0.3), glow(0xff1a1a, 3), -CAR / 2 - 0.03, L_Y + 1.0, s);
+      }
+      // third-rail sparks: brief blue-white flashes under the bogies
+      const sparkMat = additive(0xbfe0ff, 4, 0);
+      const sparks = [0, 1, 2, 3].map(k => add(train.children[k], new THREE.SphereGeometry(0.35, 10, 8), sparkMat.clone(), -CAR / 2 + 1.6, L_Y + 0.2, 1.3));
+
+      const TRAIN_L = CARS * (CAR + GAP), V = 15;
+      let x = -SPAN / 2 - 10, wait = 2;
+      const arrivedL = arrival(idx);
+      updaters.push((t, dt, current) => {
+        if (arrivedL(current) && x > -SPAN / 2 + 30) { x = -SPAN / 2 - 4; wait = 0; }
+        if (wait > 0) { wait -= dt; train.visible = false; return; }
+        train.visible = true;
+        x += V * dt;
+        train.position.x = x;
+        if (x - TRAIN_L > SPAN / 2) { x = -SPAN / 2 - 4; wait = 4 + Math.random() * 3; }
+        sparks.forEach(sp => { sp.material.opacity = !REDUCED && Math.random() < 0.035 ? 0.9 : sp.material.opacity * 0.6; });
+      });
+    }
     stop.piece = g;
   }
 
@@ -1401,29 +1475,55 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
       bays.push({ a, pos: pad.position, field, fill, fillMat, cab: null });
     }
 
-    // ── the cab: a smooth two-seat pod, light bars front and back ──
-    const paint = std(0xc9b48a, { metalness: 0.55, roughness: 0.28 });
-    const glass = std(0x07080a, { metalness: 0.9, roughness: 0.08 });
-    const tyre = std(0x0d0d0e, { roughness: 0.8 });
-    const headM = glow(0xffffff, 3.2), tailM = glow(0xff1e1e, 2.6);
-    const roofIdle = glow(0xffffff, 0.6), roofCalled = glow(0xffc24a, 3.4);
-    const bodyGeo = new THREE.CapsuleGeometry(0.78, 2.1, 8, 20);
-    bodyGeo.rotateX(Math.PI / 2);
-    bodyGeo.scale(1, 0.52, 1);
-    const canopyGeo = new THREE.SphereGeometry(1, 24, 14, 0, TAU, 0, Math.PI / 2);
-    canopyGeo.scale(0.66, 0.5, 1.15);
+    // ── the cab: a low two-seat fastback, light bars front and back ──
+    // The body is a side profile extruded across the car; the glass is a second,
+    // narrower extrusion sitting on the beltline, so the roof tucks in like a real cabin.
+    const paint = std(0xcdb88f, { metalness: 0.78, roughness: 0.26 });
+    const glass = std(0x0a0c10, { metalness: 0.85, roughness: 0.06 });
+    const trim = std(0x121316, { metalness: 0.4, roughness: 0.5 });
+    const tyre = std(0x0c0c0d, { roughness: 0.85 });
+    const aero = std(0x9a9ca0, { metalness: 0.85, roughness: 0.3 });
+    const headM = glow(0xffffff, 3.4), tailM = glow(0xff1e1e, 2.8);
+    const roofIdle = glow(0xffffff, 0.5), roofCalled = glow(0xffc24a, 3.4);
+    const extrude = (pts, width, bevel) => {
+      const sh = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: width - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: 4, curveSegments: 12 });
+      geo.translate(0, 0, -(width - bevel * 2) / 2);
+      geo.rotateY(-Math.PI / 2);          // profile's x becomes the car's length (+z forward)
+      return geo;
+    };
+    // side profile, nose at +z: low nose, long hood line, beltline running back to a cut tail
+    const bodyGeo = extrude([
+      [1.86, 0.3], [1.93, 0.46], [1.78, 0.6], [1.2, 0.7], [0.86, 0.74], [-0.4, 0.8], [-1.32, 0.83],
+      [-1.86, 0.8], [-1.92, 0.62], [-1.86, 0.34], [-1.6, 0.26], [1.6, 0.26]
+    ], 1.74, 0.12);
+    // the glass: raked windscreen, roof peak behind the doors, long fastback down to the tail
+    const glassGeo = extrude([
+      [0.86, 0.72], [0.28, 1.08], [-0.2, 1.15], [-0.9, 1.04], [-1.66, 0.84], [-1.3, 0.8], [-0.4, 0.78]
+    ], 1.42, 0.1);
+    const sillGeo = new THREE.BoxGeometry(1.76, 0.1, 1.45);   // between the wheels
+    const tyreGeo = new THREE.CylinderGeometry(0.37, 0.37, 0.26, 22);
+    const coverGeo = new THREE.CircleGeometry(0.29, 22);
+    const barGeoF = new THREE.BoxGeometry(1.5, 0.045, 0.05), barGeoR = new THREE.BoxGeometry(1.56, 0.055, 0.05);
+    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false });
+    const shadowGeo = new THREE.CircleGeometry(1, 28);
     function cab() {
       const c = new THREE.Group();
-      add(c, bodyGeo, paint, 0, 0.62, 0);
-      add(c, canopyGeo, glass, 0, 0.8, -0.25);
+      const sh = add(c, shadowGeo, shadowMat, 0, 0.02, 0);
+      sh.rotation.x = -Math.PI / 2; sh.scale.set(1.05, 2.15, 1);
+      add(c, bodyGeo, paint);
+      add(c, glassGeo, glass);
+      add(c, sillGeo, trim, 0, 0.3, 0);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const w = add(c, new THREE.CylinderGeometry(0.34, 0.34, 0.22, 18), tyre, sx * 0.72, 0.34, sz * 1.12);
+        const w = add(c, tyreGeo, tyre, sx * 0.74, 0.37, sz * 1.18);
         w.rotation.z = Math.PI / 2;
+        const cover = add(c, coverGeo, aero, sx * 0.875, 0.37, sz * 1.18);
+        cover.rotation.y = sx * Math.PI / 2;
       }
-      add(c, new THREE.BoxGeometry(1.2, 0.05, 0.05), headM, 0, 0.72, 1.82);
-      add(c, new THREE.BoxGeometry(1.2, 0.05, 0.05), tailM, 0, 0.74, -1.82);
-      const roof = add(c, new THREE.BoxGeometry(0.05, 0.03, 1.4), roofIdle, 0, 1.31, -0.25);
-      c.scale.setScalar(0.92);
+      add(c, barGeoF, headM, 0, 0.53, 2.0);
+      add(c, barGeoR, tailM, 0, 0.72, -1.99);
+      const roof = add(c, new THREE.BoxGeometry(0.06, 0.02, 0.9), roofIdle, 0, 1.165, -0.3);
+      c.scale.setScalar(0.88);
       g.add(c);
       return { g: c, roof };
     }

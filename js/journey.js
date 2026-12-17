@@ -67,7 +67,7 @@ const STOPS = [
     company: 'Uber Freight', about: 'Carrier Pricing', role: 'Applied Science Intern', meta: 'Sep 2026 – Dec 2026 · Chicago, IL',
     note: 'carrier pricing and optimization for the brokerage marketplace',
     img: './assets/images/uber chicago.jpg',
-    scene: 'a truck stop on I-80 west of Chicago: rigs parked under amber marker lights, the sign posting lane rates per mile, and a rig pulling out when a load books'
+    scene: 'a truck stop on I-80 west of Chicago: rigs parked under amber marker lights, the sign posting lane rates per mile, a rig pulling out when a load books, and the ‘L’ rattling past on its trestle'
   },
   {
     num: 'T6', code: 'TSL', short: 'Tesla', year: '2027', apex: 12, sector: 3,
