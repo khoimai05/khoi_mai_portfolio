@@ -618,3 +618,132 @@ body.map-view #telemetry {
     top: 92px;
   }
 }
+
+/* Phones, both ways up: a compact card that leaves the track visible.
+   Tap it to read the rest; it folds again at the next corner. */
+@media only screen and (max-width: 760px), only screen and (max-height: 500px) {
+  #corner-panel {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #corner-image {
+    display: none !important;
+  }
+
+  #corner-image + .corner-body {
+    margin-top: 0 !important;
+  }
+
+  .corner-body {
+    padding: 10px 14px 11px;
+  }
+
+  .corner-kicker {
+    font-size: 11px;
+  }
+
+  #corner-of::after {
+    content: "+";
+    display: inline-block;
+    width: 1em;
+    margin-left: 8px;
+    text-align: center;
+    color: var(--gold);
+    font-weight: 700;
+  }
+
+  #corner-panel.is-expanded #corner-of::after {
+    content: "\2013";
+  }
+
+  #corner-company {
+    margin: 2px 0 0;
+    font-size: 19px;
+  }
+
+  #corner-role {
+    font-size: 13px;
+  }
+
+  #corner-meta {
+    margin-top: 2px;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .corner-about {
+    display: inline;
+  }
+
+  .corner-about::after {
+    content: " \00b7  ";
+  }
+
+  #corner-note {
+    margin-top: 6px;
+    padding-top: 6px;
+    font-size: 13px;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  #corner-scene {
+    display: none;
+  }
+
+  #corner-panel.is-expanded #corner-meta {
+    white-space: normal;
+  }
+
+  #corner-panel.is-expanded .corner-about {
+    display: block;
+  }
+
+  #corner-panel.is-expanded .corner-about::after {
+    content: none;
+  }
+
+  #corner-panel.is-expanded #corner-note {
+    display: block;
+    -webkit-line-clamp: unset;
+  }
+
+  #corner-panel.is-expanded #corner-scene:not(:empty) {
+    display: block;
+  }
+}
+
+/* Phones on their side: a narrow card bottom-left, small controls bottom-right */
+@media only screen and (min-width: 761px) and (max-height: 500px) {
+  #tower,
+  #telemetry,
+  #circuit-hint {
+    display: none;
+  }
+
+  #corner-panel {
+    left: 12px;
+    bottom: 12px;
+    width: min(300px, 42vw);
+    max-height: calc(100vh - 100px);
+    overflow-y: auto;
+  }
+
+  #circuit-controls {
+    right: 12px;
+    bottom: 12px;
+  }
+
+  #circuit-controls button {
+    height: 38px;
+    min-width: 40px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+}

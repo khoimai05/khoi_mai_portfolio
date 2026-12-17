@@ -661,13 +661,15 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
     }
     drawHeat(0);
 
+    const cellGold = new THREE.Color(GOLD), cellCyan = new THREE.Color(CYAN);
+    const flyTo = new THREE.Vector3(), flyMid = new THREE.Vector3();
     updaters.push((t, dt) => {
       hover.position.y = 4 + (REDUCED ? 0 : Math.sin(t * 0.8) * 0.45);
       // a wave of activation travelling up the layers
       for (let L = 0; L < LAYERS; L++) for (let k = 0; k < TOK; k++) {
         const phase = t * 1.6 - L * 0.55 + k * 0.13;
         const a = Math.pow(0.5 + 0.5 * Math.sin(phase), 3) * (0.5 + 0.5 * Math.sin(k * 2.3 + L));
-        const base = L === LAYERS - 1 ? new THREE.Color(GOLD) : new THREE.Color(CYAN);
+        const base = L === LAYERS - 1 ? cellGold : cellCyan;
         cells.setColorAt(L * TOK + k, cellCol.copy(base).multiplyScalar(0.12 + a * 2.2));
       }
       cells.instanceColor.needsUpdate = true;
@@ -687,11 +689,12 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
           fl.m.visible = true;
         }
         const from = stack.worldToLocal(patches[fl.patch].getWorldPosition(imgWorld));
-        const to = new THREE.Vector3(tokX(fl.k), 0.6 + 0.3, 0);
-        const mid = from.clone().lerp(to, 0.5).add(new THREE.Vector3(0, 2.4, 1.2));
+        const to = flyTo.set(tokX(fl.k), 0.6 + 0.3, 0);
+        const mid = flyMid.copy(from).lerp(to, 0.5);
+        mid.y += 2.4; mid.z += 1.2;
         const e = ease(fl.t);
-        const p = from.clone().multiplyScalar((1 - e) ** 2).addScaledVector(mid, 2 * (1 - e) * e).addScaledVector(to, e * e);
-        fl.m.position.copy(p);
+        // quadratic bezier; from is the scratch vector imgWorld, so it can be consumed here
+        fl.m.position.copy(from).multiplyScalar((1 - e) ** 2).addScaledVector(mid, 2 * (1 - e) * e).addScaledVector(to, e * e);
         fl.m.rotation.set(0, (1 - e) * 0.32, 0);
         fl.m.scale.setScalar(1 - e * 0.35);
       });
@@ -1002,7 +1005,7 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
       });
       const cyc = (t * 1.6) % 16;            // 13 days lit, then a short pause before the next run
       const day = Math.min(13, Math.floor(cyc));
-      lamps.forEach((l, i) => l.material.color.copy(hdr(0xffd28a, i < day ? 2.4 : 0.15)));
+      lamps.forEach((l, i) => l.material.color.setHex(0xffd28a).multiplyScalar(i < day ? 2.4 : 0.15));
       const scanY = 0.8 + ((t * 0.18) % 1) * COL_H * 0.6;
       scan.position.y = scanDisc.position.y = scanY + COL_H * 0.15;
       cross.rotation.y = t * 0.4;
@@ -1151,7 +1154,7 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
         const load = add(map, new THREE.SphereGeometry(0.09, 10, 8), glow(0xffd28a, 3), hub.x, hub.y, hub.z);
         return { curve, load, speed: 0.18 + Math.random() * 0.12, off: Math.random() };
       });
-      updaters.push(t => lanes.forEach(l => l.load.position.copy(l.curve.getPoint((t * l.speed + l.off) % 1))));
+      updaters.push(t => lanes.forEach(l => l.curve.getPoint((t * l.speed + l.off) % 1, l.load.position)));
     }
 
     let boardTick = 0;
@@ -1169,138 +1172,219 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
     stop.piece = g;
   }
 
-  // ── T6 · Tesla, Palo Alto: a blueprint that keeps drawing itself ───────────
+  // ── T6 · Tesla, Palo Alto: a supercharger site on the charging-data beat ───
+  // A solar canopy over six stalls, three cars on charge, a Megapack, and a
+  // display tracing a charging session: the model's predicted curve against the
+  // real one. The session restarts when you arrive. El Palo Alto stands behind.
   let teslaAnchor;
   {
     const idx = 6, stop = stops[idx];
     const g = place(stop.u + ALONG, stop.outer, 16, 16);
-    const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
-    const line = new THREE.LineBasicMaterial({ color: hdr(GOLD, 1.15), transparent: true, opacity: 0.9, clippingPlanes: [clip] });
-    const faint = new THREE.LineBasicMaterial({ color: hdr(GOLD, 0.6), transparent: true, opacity: 0.22 });
-    const wire = (geo, x, y, z, mat = line) => {
-      const l = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), mat);
-      l.position.set(x, y, z);
-      g.add(l);
-      return l;
-    };
-    function gridGeo(w, d, nx, nz) {
-      const pts = [];
-      for (let i = 0; i <= nx; i++) { const x = -w / 2 + (w * i) / nx; pts.push(new THREE.Vector3(x, 0, -d / 2), new THREE.Vector3(x, 0, d / 2)); }
-      for (let k = 0; k <= nz; k++) { const z = -d / 2 + (d * k) / nz; pts.push(new THREE.Vector3(-w / 2, 0, z), new THREE.Vector3(w / 2, 0, z)); }
-      return new THREE.BufferGeometry().setFromPoints(pts);
-    }
+    const RED = 0xe82127;
+    const white = std(0xe9eaec, { roughness: 0.28, metalness: 0.15 });
+    const dark = std(0x1a1b20, { roughness: 0.45, metalness: 0.6 });
 
-    const floor = new THREE.LineSegments(gridGeo(36, 24, 18, 12), faint);
-    floor.position.y = 0.06;
-    g.add(floor);
+    // apron: polished concrete with painted bays and a red edge line toward the track
+    add(g, new THREE.BoxGeometry(36, 0.12, 17), std(0x17181d, { roughness: 0.32, metalness: 0.1 }), 0, 0.06, -1.5);
+    add(g, new THREE.BoxGeometry(36, 0.02, 0.1), glow(RED, 0.9), 0, 0.13, 7);
+    const paint = std(0xd9d9d4, { roughness: 0.6 });
+    const BAYS = [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5];
+    for (const x of [...BAYS.map(b => b - 1.5), 9]) add(g, new THREE.BoxGeometry(0.1, 0.02, 5.4), paint, x, 0.13, -0.3);
 
-    // stalls, each with a parking bay
-    for (let i = 0; i < 6; i++) {
-      const x = -7.5 + i * 3;
-      const stall = new THREE.CapsuleGeometry(0.35, 1.9, 3, 8);
-      stall.scale(1, 1, 0.6);
-      wire(stall, x, 1.3, -3);
-      const bay = new THREE.LineSegments(gridGeo(2.6, 5, 1, 1), line);
-      bay.position.set(x, 0.08, 0);
-      g.add(bay);
-    }
-    // solar canopy
-    wire(new THREE.BoxGeometry(20, 0.3, 8), 0, 5.6, -1);
-    const solar = new THREE.LineSegments(gridGeo(20, 8, 10, 4), line);
-    solar.position.set(0, 5.8, -1);
-    g.add(solar);
-    for (const x of [-9, 9]) for (const z of [-4.5, 2.5]) wire(new THREE.BoxGeometry(0.3, 5.5, 0.3), x, 2.75, z);
-    // battery
-    wire(new THREE.BoxGeometry(4, 2.4, 2), 13, 1.2, -5);
-    // El Palo Alto: a slender coast redwood, crown starting high up a straight trunk
-    wire(new THREE.CylinderGeometry(0.35, 1.15, 27, 9), -15, 13.5, -8);
-    for (let k = 0; k < 9; k++) {
-      const r = 3.4 - k * 0.32, y = 9.5 + k * 2.15;
-      const cone = new THREE.ConeGeometry(r, 3.4, 7, 1, true);
-      const m = wire(cone, -15 + Math.sin(k * 2.3) * 0.35, y, -8 + Math.cos(k * 1.7) * 0.35);
-      m.rotation.y = k * 0.9;
-      m.rotation.z = Math.sin(k * 1.3) * 0.06;
-    }
-    // the car on charge, drawn like the rest: an outline in bay three
-    {
-      const prof = [[-2.35, 0.32], [-2.35, 0.78], [-2.05, 0.96], [-1.25, 1.04], [-0.55, 1.42], [0.35, 1.45], [1.05, 1.04], [2.1, 0.86], [2.35, 0.62], [2.35, 0.32]];
-      const shape = new THREE.Shape(prof.map(([x, y]) => new THREE.Vector2(x, y)));
-      const body = new THREE.ExtrudeGeometry(shape, { depth: 1.86, bevelEnabled: false });
-      body.translate(0, 0, -0.93);
-      body.rotateY(Math.PI / 2);
-      const bayX = -7.5 + 2 * 3;
-      wire(body, bayX, 0, 0.2);
-      for (const sx of [-1, 1]) for (const sz of [-1.45, 1.45]) {
-        const w = new THREE.TorusGeometry(0.36, 0.07, 6, 18);
-        w.rotateY(Math.PI / 2);
-        wire(w, bayX + sx * 0.94, 0.36, 0.2 + sz);
+    // stalls: slim white posts with a red light line and a holstered cable
+    const stallLight = glow(RED, 2.2);
+    BAYS.forEach(x => {
+      const post = new THREE.CapsuleGeometry(0.3, 1.7, 4, 12);
+      post.scale(1, 1, 0.55);
+      add(g, post, white, x, 1.15, -3.4);
+      add(g, new THREE.BoxGeometry(0.06, 1.2, 0.02), stallLight, x, 1.25, -3.22);
+      add(g, new THREE.BoxGeometry(0.16, 0.22, 0.1), dark, x + 0.22, 1.1, -3.22);
+      add(g, new THREE.BoxGeometry(0.9, 0.08, 0.5), dark, x, 0.17, -3.4);
+    });
+
+    // solar canopy: dark glass cells on top, a white light line underneath lighting the bays
+    const cells = canvasTex(1024, 384, (c, w, h) => {
+      c.fillStyle = '#0a1220'; c.fillRect(0, 0, w, h);
+      const cols = 24, rows = 9;
+      for (let i = 0; i < cols; i++) for (let k = 0; k < rows; k++) {
+        const v = 18 + ((i * 7 + k * 13) % 5) * 3;
+        c.fillStyle = `rgb(${v}, ${v + 14}, ${v + 38})`;
+        c.fillRect(i * (w / cols) + 2, k * (h / rows) + 2, w / cols - 4, h / rows - 4);
       }
-      // cable from the stall to the charge port
+    }).tex;
+    const roof = new THREE.Group();
+    roof.position.set(0, 5.4, -1);
+    g.add(roof);
+    add(roof, new THREE.BoxGeometry(22, 0.32, 9), dark, 0, 0, 0);
+    add(roof, new THREE.PlaneGeometry(21.6, 8.6), std(0xffffff, { map: cells, roughness: 0.18, metalness: 0.5 }), 0, 0.17, 0)
+      .rotation.x = -Math.PI / 2;
+    for (const z of [-2.4, 0.6]) add(roof, new THREE.BoxGeometry(20, 0.05, 0.12), glow(0xffffff, 2.4), 0, -0.19, z);
+    // fascia toward the track, with the site's name
+    const name = canvasTex(2048, 96, (c, w, h) => {
+      c.fillStyle = '#0d0e12'; c.fillRect(0, 0, w, h);
+      c.font = '600 54px Inter, system-ui, sans-serif'; c.textBaseline = 'middle';
+      c.fillStyle = '#f5f2eb'; c.fillText('S U P E R C H A R G E R', 60, h / 2 + 2);
+      c.fillStyle = 'rgba(245,242,235,0.55)';
+      const t = 'P A L O   A L T O ,   C A';
+      c.fillText(t, w - 60 - c.measureText(t).width, h / 2 + 2);
+      c.fillStyle = '#e82127'; c.fillRect(0, h - 6, w, 6);
+    }).tex;
+    add(roof, new THREE.BoxGeometry(22.2, 0.7, 0.14), dark, 0, -0.05, 4.55);
+    add(roof, new THREE.PlaneGeometry(22, 0.66), new THREE.MeshBasicMaterial({ map: name, color: hdr(0xffffff, 1.2) }), 0, -0.05, 4.63);
+    for (const x of [-10, 10]) for (const z of [-3.6, 3.6]) add(g, new THREE.CylinderGeometry(0.14, 0.14, 5.3, 10), white, x, 2.7, z - 1);
+
+    // cars backed in to charge: a smooth extruded body, glasshouse, wheels, light bars
+    const profile = [[-2.3, 0.34], [-2.32, 0.74], [-2.05, 0.94], [-1.2, 1.02], [-0.45, 1.42], [0.4, 1.44], [1.1, 1.02], [2.05, 0.84], [2.3, 0.6], [2.28, 0.34]];
+    const cabin = [[-1.15, 1.0], [-0.45, 1.38], [0.38, 1.4], [1.05, 1.0]];
+    const extrude = (pts, depth, bevel) => {
+      const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), {
+        depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 6
+      });
+      geo.translate(0, 0, -depth / 2);
+      geo.rotateY(-Math.PI / 2);   // nose toward the track (+z)
+      return geo;
+    };
+    const bodyGeo = extrude(profile, 1.62, 0.12);
+    const cabinGeo = extrude(cabin, 1.5, 0.08);
+    const glassMat = std(0x0b0e14, { roughness: 0.08, metalness: 0.9 });
+    const tyre = std(0x0e0e10, { roughness: 0.9 });
+    const ports = [];
+    [[-4.5, 0xe6e7ea], [1.5, 0x9e0f16], [4.5, 0x15161a]].forEach(([x, paintHex]) => {
+      const car = new THREE.Group();
+      car.position.set(x, 0.12, -0.2);
+      g.add(car);
+      add(car, bodyGeo, std(paintHex, { roughness: 0.22, metalness: 0.65 }), 0, 0, 0);
+      add(car, cabinGeo, glassMat, 0, 0.02, 0);
+      for (const sx of [-0.86, 0.86]) for (const sz of [-1.45, 1.45]) {
+        add(car, new THREE.CylinderGeometry(0.36, 0.36, 0.26, 20), tyre, sx, 0.36, sz).rotation.z = Math.PI / 2;
+      }
+      add(car, new THREE.BoxGeometry(1.4, 0.05, 0.05), glow(0xffffff, 3), 0, 0.74, 2.42);
+      add(car, new THREE.BoxGeometry(1.5, 0.05, 0.05), glow(0xff1a1a, 2.4), 0, 0.82, -2.44);
+      // charge port at the rear left, with the cable back to the stall
+      ports.push(add(car, new THREE.BoxGeometry(0.04, 0.12, 0.16), glow(0x3dff7a, 2), 0.93, 0.78, -1.9));
       const cable = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(bayX, 1.1, -3), new THREE.Vector3(bayX - 0.4, 0.4, -2.2), new THREE.Vector3(bayX - 0.9, 0.5, 1.6), new THREE.Vector3(bayX - 0.94, 0.8, 2.3)
+        new THREE.Vector3(x + 0.22, 1.1, -3.15), new THREE.Vector3(x + 0.5, 0.35, -2.9),
+        new THREE.Vector3(x + 1.15, 0.4, -2.3), new THREE.Vector3(x + 0.98, 0.9, -2.1)
       ]);
-      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(cable.getPoints(30)), line));
+      add(g, new THREE.TubeGeometry(cable, 24, 0.035, 6), dark);
+    });
+
+    // Megapack behind the canopy, and the data display beside it
+    const pack = new THREE.Group();
+    pack.position.set(14, 0, -6.5);
+    g.add(pack);
+    add(pack, new THREE.BoxGeometry(5.2, 2.6, 1.7), white, 0, 1.42, 0);
+    for (let k = 0; k < 6; k++) add(pack, new THREE.BoxGeometry(0.62, 2.2, 0.02), std(0xc9cacd, { roughness: 0.4 }), -2.15 + k * 0.86, 1.42, 0.86);
+    add(pack, new THREE.BoxGeometry(5.0, 0.04, 0.04), glow(0xffffff, 1.6), 0, 2.6, 0.87);
+
+    const disp = canvasTex(1024, 576, () => {});
+    // one DC fast-charging session: ramp to peak, hold, then taper as the pack fills
+    const kW = (m, peak) => (m < 2 ? peak * m / 2 : m < 9 ? peak : peak * Math.exp(-(m - 9) / 11));
+    const MINUTES = 40;
+    function drawDisplay(progress, sessions) {
+      const c = disp.ctx, w = 1024, h = 576;
+      c.fillStyle = '#07080b'; c.fillRect(0, 0, w, h);
+      c.strokeStyle = 'rgba(232,33,39,0.55)'; c.lineWidth = 4; c.strokeRect(6, 6, w - 12, h - 12);
+      c.font = '500 30px "Fira Code", monospace'; c.fillStyle = 'rgba(245,242,235,0.6)';
+      c.fillText('charging session · kW', 44, 62);
+      c.fillText('sessions today', 700, 62);
+      c.font = '700 44px "Fira Code", monospace'; c.fillStyle = '#f5f2eb';
+      c.fillText(Math.floor(sessions).toLocaleString('en-US'), 700, 112);
+      const X0 = 60, X1 = w - 50, Y0 = h - 70, Y1 = 150;
+      c.strokeStyle = 'rgba(255,255,255,0.12)'; c.lineWidth = 2;
+      for (let i = 0; i <= 4; i++) { const y = Y0 + (Y1 - Y0) * i / 4; c.beginPath(); c.moveTo(X0, y); c.lineTo(X1, y); c.stroke(); }
+      const px = m => X0 + (X1 - X0) * m / MINUTES, py = v => Y0 + (Y1 - Y0) * v / 260;
+      // predicted: the model's curve, dashed, drawn in full
+      c.setLineDash([12, 10]); c.strokeStyle = '#CFB991'; c.lineWidth = 4; c.beginPath();
+      for (let m = 0; m <= MINUTES; m += 0.25) { const v = kW(m, 250); m ? c.lineTo(px(m), py(v)) : c.moveTo(px(m), py(v)); }
+      c.stroke(); c.setLineDash([]);
+      // actual: the live session, tracking the prediction with a little noise
+      const end = progress * MINUTES;
+      c.strokeStyle = '#f5f2eb'; c.lineWidth = 5; c.beginPath();
+      for (let m = 0; m <= end; m += 0.25) {
+        const v = kW(m, 244) + Math.sin(m * 2.7) * 3 + Math.sin(m * 7.1) * 1.5;
+        m ? c.lineTo(px(m), py(v)) : c.moveTo(px(m), py(v));
+      }
+      c.stroke();
+      if (progress > 0) {
+        const v = kW(end, 244);
+        c.fillStyle = '#e82127'; c.beginPath(); c.arc(px(end), py(v), 9, 0, Math.PI * 2); c.fill();
+      }
+      c.font = '500 26px "Fira Code", monospace';
+      c.fillStyle = '#CFB991'; c.fillText('- - predicted', X0, h - 26);
+      c.fillStyle = '#f5f2eb'; c.fillText('— actual', X0 + 260, h - 26);
+      c.fillStyle = 'rgba(245,242,235,0.6)';
+      c.fillText(`${Math.round(end)} min`, X1 - 110, h - 26);
+      disp.tex.needsUpdate = true;
     }
-    // a dimension line along the front, and the drawing's title block
+    const sign = new THREE.Group();
+    sign.position.set(14.2, 0, 3.6);
+    sign.rotation.y = -0.35;
+    g.add(sign);
+    for (const s of [-1, 1]) add(sign, new THREE.BoxGeometry(0.22, 4.4, 0.22), dark, s * 4.1, 2.2, 0);
+    add(sign, new THREE.BoxGeometry(8.6, 4.85, 0.28), dark, 0, 4.9, -0.05);
+    add(sign, new THREE.PlaneGeometry(8.4, 4.72), new THREE.MeshBasicMaterial({ map: disp.tex, color: hdr(0xffffff, 1.15) }), 0, 4.9, 0.1);
+    drawDisplay(0, 0);
+
+    // El Palo Alto: a tall coast redwood, crown starting high on a straight trunk, lit from below
     {
-      const dz = 13.2, x0 = -18, x1 = 18;
-      const pts = [new THREE.Vector3(x0, 0.08, dz), new THREE.Vector3(x1, 0.08, dz)];
-      for (const x of [x0, x1]) pts.push(new THREE.Vector3(x, 0.08, dz - 0.6), new THREE.Vector3(x, 0.08, dz + 0.6));
-      g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), faint));
-      const dim = canvasTex(256, 64, (c, w, h) => {
-        c.clearRect(0, 0, w, h);
-        c.font = '500 34px "Fira Code", monospace'; c.fillStyle = '#CFB991'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillText('36.0 m', w / 2, h / 2);
-      }).tex;
-      add(g, new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshBasicMaterial({ map: dim, transparent: true, depthWrite: false, color: hdr(0xffffff, 0.9) }), 0, 0.1, dz - 0.6)
-        .rotation.x = -Math.PI / 2;
-      const title = canvasTex(768, 384, (c, w, h) => {
-        c.clearRect(0, 0, w, h);
-        c.strokeStyle = '#CFB991'; c.lineWidth = 4; c.strokeRect(4, 4, w - 8, h - 8);
-        c.beginPath(); c.moveTo(4, 130); c.lineTo(w - 4, 130); c.moveTo(4, 250); c.lineTo(w - 4, 250); c.moveTo(400, 250); c.lineTo(400, h - 4); c.stroke();
-        c.fillStyle = '#CFB991'; c.textBaseline = 'middle';
-        c.font = '700 44px "Fira Code", monospace'; c.fillText('SUPERCHARGER SITE', 28, 52);
-        c.font = '500 30px "Fira Code", monospace'; c.fillText('Palo Alto, CA · charging data', 28, 100);
-        c.font = '500 28px "Fira Code", monospace';
-        c.fillText('DWG  T6-2027', 28, 190); c.fillText('REV  A · not built', 400, 190);
-        c.fillText('SCALE 1:100', 28, 316); c.fillText('DRAWN  K. MAI', 428, 316);
-      }).tex;
-      add(g, new THREE.PlaneGeometry(6.4, 3.2), new THREE.MeshBasicMaterial({ map: title, transparent: true, depthWrite: false, color: hdr(0xffffff, 0.85) }), 13.5, 0.1, 9.6)
-        .rotation.x = -Math.PI / 2;
+      const tree = new THREE.Group();
+      tree.position.set(-15, 0, -7.5);
+      g.add(tree);
+      add(tree, new THREE.CylinderGeometry(0.35, 1.15, 27, 12), std(0x5a2e1e, { roughness: 0.92 }), 0, 13.5, 0);
+      // the crown: many thin, ragged tiers that narrow to a spire, so it reads as a redwood
+      const needles = std(0x18301f, { roughness: 0.9, flatShading: true });
+      const TIERS = n(16, 10);
+      for (let k = 0; k < TIERS; k++) {
+        const f = k / (TIERS - 1);
+        const r = 3.3 * (1 - f) ** 0.8 + 0.35, y = 10 + f * 19;
+        const geo = new THREE.ConeGeometry(r, 2.4 - f * 0.8, 11, 1, true);
+        const pos = geo.attributes.position;
+        for (let v = 0; v < pos.count; v++) {
+          if (pos.getY(v) > 0) continue;   // ragged lower edge, tip stays on the trunk
+          const j = 0.75 + 0.5 * Math.abs(Math.sin(v * 12.9898 + k * 78.233));
+          pos.setX(v, pos.getX(v) * j); pos.setZ(v, pos.getZ(v) * j);
+          pos.setY(v, pos.getY(v) - Math.abs(Math.sin(v * 4.1 + k)) * 0.5);
+        }
+        geo.computeVertexNormals();
+        const tier = add(tree, geo, needles, Math.sin(k * 2.3) * 0.25, y, Math.cos(k * 1.7) * 0.25);
+        tier.rotation.y = k * 1.3;
+      }
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI * 2;
+        add(tree, new THREE.BoxGeometry(0.5, 0.1, 0.3), glow(0xfff1d6, 2.4), Math.cos(a) * 2.2, 0.15, Math.sin(a) * 2.2).rotation.y = -a;
+      }
     }
 
-    // charge flowing from the stalls into the battery
+    // energy from the roof into the Megapack, then out to the stalls
     const flow = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(7.5, 0.2, -3), new THREE.Vector3(10, 0.2, -3.5), new THREE.Vector3(11.5, 0.2, -5), new THREE.Vector3(13, 1.2, -5)
+      new THREE.Vector3(9, 5.6, -3), new THREE.Vector3(12.5, 4.2, -5.6), new THREE.Vector3(14, 2.8, -6),
+      new THREE.Vector3(12, 0.25, -4.6), new THREE.Vector3(8.6, 0.25, -3.9)
     ]);
-    const FP = 10;
+    const FP = n(14, 8);
     const fPos = new Float32Array(FP * 3);
     const fGeo = new THREE.BufferGeometry();
     fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
-    g.add(new THREE.Points(fGeo, new THREE.PointsMaterial({
-      color: hdr(GOLD, 3), size: 0.4, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
-    })));
+    const fPts = new THREE.Points(fGeo, new THREE.PointsMaterial({
+      color: hdr(GOLD, 3), size: 0.35, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    fPts.frustumCulled = false;
+    g.add(fPts);
 
-    // the scan line drawing it
-    const scanPts = [[-18, -12], [18, -12], [18, 12], [-18, 12], [-18, -12]].map(([x, z]) => new THREE.Vector3(x, 0, z));
-    const scan = new THREE.Line(new THREE.BufferGeometry().setFromPoints(scanPts), new THREE.LineBasicMaterial({ color: hdr(GOLD, 3) }));
-    g.add(scan);
-
-    const TOP = 30;
     const arrived = arrival(idx);
-    let buildStart = -100;
+    const flowTmp = new THREE.Vector3();
+    let sessionStart = -100, dispTick = 0;
     updaters.push((t, dt, current) => {
-      if (arrived(current)) buildStart = t;
-      // keeps redrawing on a slow loop; restarts from the ground when you arrive
-      const cycle = 11;
-      const local = REDUCED ? 99 : (t - buildStart < cycle ? t - buildStart : (t % cycle));
-      const h = REDUCED ? TOP : TOP * ease(local / 6.5);
-      clip.constant = g.position.y + h;
-      scan.position.y = h;
-      scan.visible = h < TOP - 0.5;
+      if (arrived(current)) sessionStart = t;   // a fresh session when you arrive
+      const SESSION = 14;
+      const local = REDUCED ? SESSION : (t - sessionStart < SESSION + 4 ? t - sessionStart : (t % (SESSION + 4)));
+      const progress = Math.min(local / SESSION, 1);
+      if (t - dispTick > 0.1) { dispTick = t; drawDisplay(progress, 1180 + progress * 64 + Math.floor(t / 20) % 7); }
+      const pulse = 1.2 + Math.sin(t * 3) * 0.8;
+      ports.forEach((p, i) => p.material.color.setHex(0x3dff7a).multiplyScalar(REDUCED ? 2 : pulse + i * 0.2));
       for (let i = 0; i < FP; i++) {
-        const p = flow.getPointAt((t * 0.4 + i / FP) % 1);
-        fPos.set([p.x, p.y, p.z], i * 3);
+        const p = flow.getPointAt((t * 0.25 + i / FP) % 1, flowTmp);
+        fPos[i * 3] = p.x; fPos[i * 3 + 1] = p.y; fPos[i * 3 + 2] = p.z;
       }
       fGeo.attributes.position.needsUpdate = true;
     });
@@ -1329,10 +1413,11 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
     }));
     packets.frustumCulled = false;
     scene.add(packets);
+    const kTmp = new THREE.Vector3();
     updaters.push(t => {
       for (let i = 0; i < K; i++) {
-        const p = arc.getPoint((t * 0.06 + i / K) % 1);
-        kPos.set([p.x, p.y, p.z], i * 3);
+        const p = arc.getPoint((t * 0.06 + i / K) % 1, kTmp);
+        kPos[i * 3] = p.x; kPos[i * 3 + 1] = p.y; kPos[i * 3 + 2] = p.z;
       }
       kGeo.attributes.position.needsUpdate = true;
     });

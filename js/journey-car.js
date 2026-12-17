@@ -532,16 +532,15 @@ export function buildCar({ MOBILE, hdr, renderer }) {
     body.position.y = -Math.abs(pitch) * 0.6;
     heat = Math.min(1, Math.max(0, heat + (braking && speed > 15 ? dt * 1.6 : -dt * 0.3)));
     brakeMat.emissiveIntensity = heat * heat * 3.2;
-    tailMat.color.copy(hdr(0xff1414, braking ? 5 : 2.4));
+    tailMat.color.setHex(0xff1414).multiplyScalar(braking ? 5 : 2.4);
   }
 
-  return {
-    car,
-    update,
-    trailMounts: {
-      center: new THREE.Vector3(0, tailY, REAR - 0.05),
-      left: new THREE.Vector3(1.0, 1.15, -2.4),
-      right: new THREE.Vector3(-1.0, 1.15, -2.4)
-    }
+  const trailMounts = {
+    center: new THREE.Vector3(0, tailY, REAR - 0.05),
+    left: new THREE.Vector3(1.0, 1.15, -2.4),
+    right: new THREE.Vector3(-1.0, 1.15, -2.4)
   };
+
+
+  return { car, update, trailMounts };
 }

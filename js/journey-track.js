@@ -220,6 +220,60 @@ export function buildTrack(ctx) {
     map: tex.map, normalMap: tex.normalMap, normalScale: new THREE.Vector2(0.9, 0.9),
     roughnessMap: tex.roughMap, roughness: 1, metalness: 0, vertexColors: true, side: THREE.DoubleSide
   });
+  // After rain: the whole surface is damp, and standing water collects in patches.
+  // Puddles come from world-space noise (so they never repeat with the texture tile):
+  // darker, near-mirror and flat, so they pick up the floodlights and the skyline.
+  // Floodlight heads, filled in when the masts are built further down; the shader
+  // reads them at compile time to paint each lamp's reflection into the wet surface.
+  const lampHeads = [];
+  asphalt.onBeforeCompile = sh => {
+    sh.uniforms.wetLights = { value: lampHeads.length ? lampHeads : [new THREE.Vector3(0, -999, 0)] };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWetPos;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vWetPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+#define WET_N ${Math.max(lampHeads.length, 1)}
+varying vec3 vWetPos;
+uniform vec3 wetLights[WET_N];
+float wetHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float wetNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wetHash(i), wetHash(i + vec2(1.0, 0.0)), f.x),
+             mix(wetHash(i + vec2(0.0, 1.0)), wetHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  vec2 wq = vWetPos.xz;
+  float wn = wetNoise(wq * 0.11) * 0.55 + wetNoise(wq * 0.31 + 3.1) * 0.3 + wetNoise(wq * 1.3 + 7.7) * 0.15;
+  float wet = smoothstep(0.56, 0.63, wn);
+  diffuseColor.rgb *= mix(0.8, 0.42, wet);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix(roughnessFactor * 0.58, 0.04, wet);`)
+      // each lamp's mirror image, stretched toward the viewer the way lights smear on a
+      // wet road: sharp in the puddles, a long soft streak across the damp tarmac
+      .replace('#include <opaque_fragment>', `
+  vec3 wv = normalize(vWetPos - cameraPosition);
+  vec3 wr = normalize(cross(wv, vec3(0.0, 1.0, 0.0)));
+  float glint = 0.0;
+  for (int i = 0; i < WET_N; i++) {
+    vec3 L = wetLights[i];
+    L.y = 2.0 * vWetPos.y - L.y;
+    vec3 toL = L - cameraPosition;
+    float dL = length(toL);
+    vec3 dv = toL / dL - wv;
+    float h = dot(dv, wr);
+    float a = length(dv - wr * h);
+    float w = mix(2.6, 0.7, wet) / dL;
+    glint += exp(-(h * h) / (w * w) - (a * a) / (w * w * mix(60.0, 14.0, wet))) * exp(-dL / 260.0);
+  }
+  outgoingLight += vec3(1.0, 0.93, 0.8) * glint * mix(0.35, 2.4, wet);
+#include <opaque_fragment>`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  normal = normalize(mix(normal, nonPerturbedNormal, wet));`);
+  };
+  asphalt.customProgramCacheKey = () => 'wet-asphalt';
+  const wetMats = [asphalt];
   new Builder().band(0, 1, -W / 2, W / 2, {
     step: 1, across: 10, uvScale: 6,
     vert: (u, off) => {
@@ -272,7 +326,7 @@ export function buildTrack(ctx) {
 
   // Sector line: S1 red, S2 blue, S3 yellow, dashed and dim after the last corner driven
   {
-    const solidEnd = STOPS[LAST_DRIVEN].u + 0.02;
+    const solidEnd = LAST_DRIVEN === STOPS.length - 1 ? 1.01 : STOPS[LAST_DRIVEN].u + 0.02;
     new Builder().band(0, 1, -0.05, 0.05, {
       liftA: 0.02, step: 0.4,
       quad: ua => {
@@ -357,11 +411,14 @@ export function buildTrack(ctx) {
 
     // same shader as the racing surface, just darker and rougher-looking via vertex colour
     const runoff = asphalt.clone();
+    runoff.onBeforeCompile = asphalt.onBeforeCompile;   // the rain falls on the run-off too
+    runoff.customProgramCacheKey = asphalt.customProgramCacheKey;
     const dull = () => new THREE.Color(0.36, 0.36, 0.38);
     new Builder()
       .band(0, 1, W / 2 + 2.4, RUNOFF, { liftA: -0.01, step: 1, uvScale: 6, vert: dull })
       .band(0, 1, -RUNOFF, -W / 2 - 2.4, { liftA: -0.01, step: 1, uvScale: 6, vert: dull })
       .mesh(runoff, { receive: true });
+    wetMats.push(runoff);
   }
 
   // ── Walls: concrete with trackside boards, catch fence on top ─────────────
@@ -463,6 +520,7 @@ export function buildTrack(ctx) {
       const g = new THREE.Group();
       g.position.set(base.x, GROUND_Y, base.z);
       const H = 15 + (base.y - GROUND_Y);
+      lampHeads.push(new THREE.Vector3(base.x, GROUND_Y + H - 0.3, base.z));
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, H, 8), poleMat);
       pole.position.y = H / 2;
       g.add(pole);
@@ -535,5 +593,5 @@ export function buildTrack(ctx) {
     });
   }
 
-  return { lampMat };
+  return { lampMat, asphalt, wetMats };
 }

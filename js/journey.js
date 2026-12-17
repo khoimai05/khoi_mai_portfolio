@@ -61,11 +61,11 @@ const STOPS = [
     scene: 'Chicago: a bundled-tube tower, the Bean, live spot rates, and carrier lanes running out of the city'
   },
   {
-    num: 'T6', code: 'TSL', short: 'Tesla', year: '2027', apex: 12, sector: 3, upcoming: true,
+    num: 'T6', code: 'TSL', short: 'Tesla', year: '2027', apex: 12, sector: 3,
     company: 'Tesla', role: 'MLE Intern', meta: 'Jan 2027 · Palo Alto, CA',
     note: 'charging data modeling team',
     img: './assets/images/tesla.avif',
-    scene: 'still a blueprint: a supercharger site, a car on charge and El Palo Alto, drawing themselves in'
+    scene: 'Palo Alto: a solar-roofed supercharger site, cars on charge, a live charging curve, and El Palo Alto'
   }
 ];
 const TURNS = STOPS.length - 1;
@@ -345,7 +345,7 @@ function windowsTexture() {
 }
 
 // ─── Circuit ─────────────────────────────────────────────────────────────────
-buildTrack({
+const trackKit = buildTrack({
   scene, STOPS, LENGTH, W, RUNOFF, GROUND_Y, at, frameAt, mod1, hdr, renderer, MOBILE,
   LAST_DRIVEN, SECTOR_COLORS, sectorAt, racingOffset
 });
@@ -562,6 +562,7 @@ const carKit = buildCar({ MOBILE, hdr, renderer });
 const car = carKit.car;
 scene.add(car);
 
+
 // ─── Light trails (rear light + wingtips) ────────────────────────────────────
 class Trail {
   constructor(local, width, color, n = 46) {
@@ -584,18 +585,28 @@ class Trail {
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
   }
+  // ring buffer of preallocated samples: nothing is allocated per frame
   update(side, intensity) {
-    const p = car.localToWorld(this.local.clone());
-    this.pts.unshift({ p, side: side.clone(), k: intensity });
-    if (this.pts.length > this.n) this.pts.pop();
-    for (let i = 0; i < this.n; i++) {
-      const pt = this.pts[Math.min(i, this.pts.length - 1)];
-      const f = 1 - i / (this.n - 1);
+    const n = this.n;
+    if (!this.ring) {
+      this.ring = Array.from({ length: n }, () => ({ p: new THREE.Vector3(), side: new THREE.Vector3(), k: 0 }));
+      this.head = 0; this.count = 0;
+    }
+    this.head = (this.head + n - 1) % n;
+    const fresh = this.ring[this.head];
+    car.localToWorld(fresh.p.copy(this.local));
+    fresh.side.copy(side); fresh.k = intensity;
+    this.count = Math.min(this.count + 1, n);
+    const P = this.posArr, C = this.colArr, col = this.color;
+    for (let i = 0; i < n; i++) {
+      const pt = this.ring[(this.head + Math.min(i, this.count - 1)) % n];
+      const f = 1 - i / (n - 1);
       const hw = this.width * (0.25 + 0.75 * f) / 2;
-      const a = pt.p.clone().addScaledVector(pt.side, hw), b = pt.p.clone().addScaledVector(pt.side, -hw);
-      this.posArr.set([a.x, a.y, a.z, b.x, b.y, b.z], i * 6);
-      const c = this.color.clone().multiplyScalar(Math.pow(f, 1.6) * pt.k);
-      this.colArr.set([c.r, c.g, c.b, c.r, c.g, c.b], i * 6);
+      const sx = pt.side.x * hw, sy = pt.side.y * hw, sz = pt.side.z * hw, o = i * 6;
+      P[o] = pt.p.x + sx; P[o + 1] = pt.p.y + sy; P[o + 2] = pt.p.z + sz;
+      P[o + 3] = pt.p.x - sx; P[o + 4] = pt.p.y - sy; P[o + 5] = pt.p.z - sz;
+      const m = Math.pow(f, 1.6) * pt.k;
+      C[o] = C[o + 3] = col.r * m; C[o + 1] = C[o + 4] = col.g * m; C[o + 2] = C[o + 5] = col.b * m;
     }
     this.mesh.geometry.attributes.position.needsUpdate = true;
     this.mesh.geometry.attributes.color.needsUpdate = true;
@@ -623,13 +634,16 @@ const sparkPoints = new THREE.Points(sparkGeo, new THREE.PointsMaterial({
 sparkPoints.frustumCulled = false;
 scene.add(sparkPoints);
 
+const sparkTmp = new THREE.Vector3();
 function emitSparks(n, fwd) {
   for (let j = 0; j < n; j++) {
     const i = spark.next; spark.next = (spark.next + 1) % SPARKS;
-    const p = car.localToWorld(new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.12, -1.2 - Math.random() * 0.9));
-    spark.pos.set([p.x, p.y, p.z], i * 3);
-    spark.vel[i].copy(fwd).multiplyScalar(-(6 + Math.random() * 10))
-      .add(new THREE.Vector3((Math.random() - 0.5) * 5, 1.5 + Math.random() * 4, (Math.random() - 0.5) * 5));
+    const p = car.localToWorld(sparkTmp.set((Math.random() - 0.5) * 0.9, 0.12, -1.2 - Math.random() * 0.9));
+    spark.pos[i * 3] = p.x; spark.pos[i * 3 + 1] = p.y; spark.pos[i * 3 + 2] = p.z;
+    spark.vel[i].copy(fwd).multiplyScalar(-(6 + Math.random() * 10));
+    spark.vel[i].x += (Math.random() - 0.5) * 5;
+    spark.vel[i].y += 1.5 + Math.random() * 4;
+    spark.vel[i].z += (Math.random() - 0.5) * 5;
     spark.life[i] = spark.max[i] = 0.25 + Math.random() * 0.4;
     spark.floor[i] = p.y - 0.1;
   }
@@ -637,15 +651,16 @@ function emitSparks(n, fwd) {
 
 function updateSparks(dt) {
   for (let i = 0; i < SPARKS; i++) {
-    if (spark.life[i] <= 0) { spark.col.set([0, 0, 0], i * 3); continue; }
+    const o = i * 3;
+    if (spark.life[i] <= 0) { spark.col[o] = spark.col[o + 1] = spark.col[o + 2] = 0; continue; }
     spark.life[i] -= dt;
     const v = spark.vel[i];
     v.y -= 22 * dt;
     let x = spark.pos[i * 3] + v.x * dt, y = spark.pos[i * 3 + 1] + v.y * dt, z = spark.pos[i * 3 + 2] + v.z * dt;
     if (y < spark.floor[i]) { y = spark.floor[i]; v.y *= -0.35; v.x *= 0.6; v.z *= 0.6; }
-    spark.pos.set([x, y, z], i * 3);
+    spark.pos[o] = x; spark.pos[o + 1] = y; spark.pos[o + 2] = z;
     const f = Math.max(spark.life[i] / spark.max[i], 0);
-    spark.col.set([4 * f, 2.2 * f * f, 0.6 * f * f * f], i * 3);
+    spark.col[o] = 4 * f; spark.col[o + 1] = 2.2 * f * f; spark.col[o + 2] = 0.6 * f * f * f;
   }
   sparkGeo.attributes.position.needsUpdate = true;
   sparkGeo.attributes.color.needsUpdate = true;
@@ -776,7 +791,8 @@ function showStop(i, instant) {
     els.img.hidden = !stop.img;
     if (stop.img) { els.img.src = stop.img; els.img.alt = stop.company; }
     panel.classList.toggle('is-upcoming', !!stop.upcoming);
-    panel.classList.remove('is-out');
+    panel.classList.remove('is-out', 'is-expanded');
+    panel.setAttribute('aria-expanded', 'false');
     panel.classList.add('is-in');
   };
 
@@ -786,6 +802,13 @@ function showStop(i, instant) {
   panel.classList.add('is-out');
   swapTimer = setTimeout(fill, 260);
 }
+
+// Small screens: the card starts compact so the track stays in view; tap it for the full story
+const COMPACT = window.matchMedia('(max-width: 760px), (max-height: 500px)');
+panel.addEventListener('click', e => {
+  if (!COMPACT.matches || e.target.closest('a')) return;
+  panel.setAttribute('aria-expanded', String(panel.classList.toggle('is-expanded')));
+});
 
 function goTo(i, wanted) {
   if (i === current && !driving) return;
@@ -1140,6 +1163,24 @@ hint.textContent = '';
 const loadBar = document.querySelector('#circuit-loading i');
 // Compile every shader up front (in parallel where the browser allows) so the first
 // frames don't stall. Compile for the post-processing target, which is where the scene renders.
+// The wet track reflects the real night: one HDR snapshot of the finished scene
+// (floodlights, skyline, set pieces) taken from the infield at startup, prefiltered
+// so the damp asphalt blurs it and the puddles show it almost sharp.
+function captureReflections() {
+  try {
+    const rt = new THREE.WebGLCubeRenderTarget(MOBILE ? 128 : 256, { type: THREE.HalfFloatType });
+    const cube = new THREE.CubeCamera(0.5, 3000, rt);
+    cube.position.set(center.x, GROUND_Y + 2.5, center.z);
+    const carWas = car.visible;
+    car.visible = false;
+    cube.update(renderer, scene);
+    car.visible = carWas;
+    const env = pmrem.fromCubemap(rt.texture).texture;
+    rt.dispose();
+    trackKit.wetMats.forEach(m => { m.envMap = env; m.envMapIntensity = 1.1; m.needsUpdate = true; });
+  } catch { /* stays a dry track */ }
+}
+
 (async () => {
   try {
     // Fewer shader variants: one-sided vs double-sided compiles twice, so make every lit
@@ -1168,6 +1209,7 @@ const loadBar = document.querySelector('#circuit-loading i');
     if (composer) renderer.setRenderTarget(composer.readBuffer);
     await renderer.compileAsync(scene, camera);
     renderer.setRenderTarget(null);
+    captureReflections();
     loadBar.style.transform = 'scaleX(0.8)';
     // the post-processing passes have their own shaders; warm those too
     if (composer) {
