@@ -673,12 +673,17 @@ a.icon-link {
   opacity: 0.015;
   background-repeat: repeat;
 }
-/* ── The parked car: a quiet way into the Journey page ─────────────────────── */
+/* ── The parked car after Work Experience: a quiet way into the Journey page ── */
+#pit-lane {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 6px 0;
+  overflow-x: clip;          /* its trips off to the side shouldn't widen the page */
+}
 #pit-car {
   display: block;
   width: 64px;
   height: 22px;
-  margin-top: 4px;
   opacity: 0.55;
   transition: opacity 0.3s ease;
   -webkit-tap-highlight-color: transparent;
@@ -686,8 +691,7 @@ a.icon-link {
 #pit-car svg { display: block; overflow: visible; }
 /* before it rolls in, it waits just off to the left, out of sight */
 #pit-car.pc-waiting svg { opacity: 0; transform: translateX(-90px); }
-/* its trips off screen shouldn't widen the page */
-#footer { overflow-x: clip; }
+
 #pit-car .pc-gold { fill: #CFB991; }
 #pit-car .pc-dark { fill: #121212; }
 /* on the dark page the black parts need an edge to show up */

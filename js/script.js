@@ -1189,8 +1189,8 @@ const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').mat
 })();
 // ─────────────────────────────────────────────────────────────────────────────
 
-// ─── The parked car in the footer ────────────────────────────────────────────
-// It rolls into its spot the first time you reach the bottom, and once a visit,
+// ─── The parked car after Work Experience ────────────────────────────────────
+// It rolls into its spot the first time you scroll past Work Experience, and once a visit,
 // if you've been around a while, it takes a lap: off to the right, back in from
 // the left edge, and parks. Click it and it launches into the Journey page.
 document.addEventListener('DOMContentLoaded', () => {
@@ -1248,7 +1248,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
 
-    // wait off to the side until the footer comes into view
+    // wait off to the side until its spot comes into view
     car.classList.add('pc-waiting');
     let inView = false, arrived = false;
     const start = performance.now();
