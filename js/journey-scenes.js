@@ -1438,7 +1438,7 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
       const f = { ...cab(), soc: 0.3 + Math.random() * 0.6, mode: 'ring', a: (i / N) * TAU, s: 0, bay: null,
                   p0: new THREE.Vector3(), p1: new THREE.Vector3(), p2: new THREE.Vector3(), yaw: 0, called: false };
       if (i < Math.min(5, BAYS)) {
-        const b = bays[i * 2 % BAYS];
+        const b = bays[[0, 2, 4, 6, 1, 3, 5, 7][i]];   // every other bay, then the gaps: never two cabs on one
         f.mode = 'pad'; f.bay = b; b.cab = f; f.soc = 0.2 + Math.random() * 0.5;
         f.g.position.copy(b.pos); f.yaw = -b.a - Math.PI;   // parked tangentially, facing direction of travel
       }
