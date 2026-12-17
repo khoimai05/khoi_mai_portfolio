@@ -59,9 +59,9 @@ document.addEventListener('DOMContentLoaded', () => {
     window.scrollTo(0, 0);
 
     let lines = [
-        { text: "> Loading weights...", speed: 10, delay: 20 },
-        { text: "> Establishing DB connection... [OK]", speed: 10, delay: 180 },
-        { text: "> Initializing Khoi_Mai_Portfolio... [READY]", speed: 10, delay: 120 }
+        { text: "> Loading weights...", speed: 4, delay: 20 },
+        { text: "> Establishing DB connection... [OK]", speed: 4, delay: 90 },
+        { text: "> Initializing Khoi_Mai_Portfolio... [READY]", speed: 4, delay: 60 }
     ];
 
     // Holiday edition: Dec 1 – Jan 2, then it falls back to the KM logo on its own
@@ -75,7 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function animateProgressBar(onComplete) {
         const BLOCKS = 20;
-        const DURATION = 700; // ms to fill the full bar
+        const DURATION = 360; // ms to fill the full bar
         const STEP = DURATION / BLOCKS;
 
         const barDiv = document.createElement('div');
@@ -94,14 +94,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 filled++;
                 setTimeout(tick, STEP);
             } else {
-                setTimeout(onComplete, 250);
+                setTimeout(onComplete, 120);
             }
         }
 
         tick();
     }
 
+    let finished = false;
     function finishBoot() {
+        if (finished) return;
+        finished = true;
+        ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => window.removeEventListener(ev, finishBoot));
         bootScreen.classList.add('hidden');
         document.body.style.overflow = '';
         sessionStorage.setItem('hasBooted', 'true');
@@ -134,6 +138,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         typeChar();
     }
+
+    // anyone in a hurry can skip it: any click, key, scroll or tap
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => window.addEventListener(ev, finishBoot, { passive: true }));
 
     setTimeout(processLine, 20);
 });
@@ -204,9 +211,9 @@ function setupHolidayBoot(bootScreen, now) {
     }
 
     return [
-        { text: "> Checking the list twice... [OK]", speed: 10, delay: 60 },
-        { text: "> Harnessing reindeer... [4/4]", speed: 10, delay: 180 },
-        { text: "> Initializing Khoi_Mai_Portfolio... [READY]", speed: 10, delay: 120 }
+        { text: "> Checking the list twice... [OK]", speed: 4, delay: 30 },
+        { text: "> Harnessing reindeer... [4/4]", speed: 4, delay: 90 },
+        { text: "> Initializing Khoi_Mai_Portfolio... [READY]", speed: 4, delay: 60 }
     ];
 }
 
