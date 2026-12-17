@@ -724,16 +724,14 @@ const panel = document.getElementById('corner-panel');
 const els = {
   img: document.getElementById('corner-image'),
   num: document.getElementById('corner-num'),
-  of: document.getElementById('corner-of'),
   company: document.getElementById('corner-company'),
   role: document.getElementById('corner-role'),
   meta: document.getElementById('corner-meta'),
   note: document.getElementById('corner-note'),
-  sector: document.getElementById('corner-sector'),
-  scene: document.getElementById('corner-scene')
+  scene: document.getElementById('corner-scene'),
+  more: document.getElementById('corner-more')
 };
 const tower = document.getElementById('timing-tower');
-const towerHead = document.getElementById('tower-current');
 const hint = document.getElementById('circuit-hint');
 const viewBtn = document.getElementById('btn-view');
 const tele = {
@@ -766,33 +764,40 @@ let swapTimer = null;
 function showStop(i, instant) {
   const stop = STOPS[i];
   towerBtns.forEach((b, j) => b.setAttribute('aria-current', j === i ? 'true' : 'false'));
-  towerHead.textContent = i === 0 ? 'S/F' : `T${i}/${TURNS}`;
 
   const fill = () => {
-    els.num.textContent = stop.num;
-    els.of.textContent = i === 0 ? 'start / finish'
-      : stop.upcoming ? `turn ${i} of ${TURNS} · not driven yet`
-      : `turn ${i} of ${TURNS}`;
-    els.sector.textContent = stop.sector ? `S${stop.sector}` : '';
-    els.sector.style.color = cssHex(SECTOR_COLORS[stop.sector]);
+    // the flag carries the corner number in its sector's colour; start/finish flies gold
+    els.num.textContent = i === 0 ? 'S/F' : String(i);
+    els.num.setAttribute('aria-label', i === 0 ? 'Start and finish' : `Turn ${i} of ${TURNS}, sector ${stop.sector}`);
+    panel.style.setProperty('--sector', stop.sector ? cssHex(SECTOR_COLORS[stop.sector]) : '#CFB991');
+    panel.classList.toggle('is-start', i === 0);
     els.company.textContent = stop.company;
     els.role.textContent = stop.role;
-    // who the company is (or the team), on its own line above dates and place
+    // who the company is (or the team) on one line; dates and place side by side below it
+    const lines = [];
     if (stop.about) {
       const about = document.createElement('span');
       about.className = 'corner-about';
       about.textContent = stop.about;
-      els.meta.replaceChildren(about, stop.meta);
-    } else {
-      els.meta.textContent = stop.meta;
+      lines.push(about);
     }
+    const when = document.createElement('span');
+    when.className = 'corner-when';
+    stop.meta.split(' · ').forEach(part => {
+      const span = document.createElement('span');
+      span.textContent = part;
+      when.appendChild(span);
+    });
+    lines.push(when);
+    els.meta.replaceChildren(...lines);
     els.note.innerHTML = stop.note;
     els.scene.textContent = stop.scene || '';
+    els.more.hidden = !stop.scene;
+    setExpanded(false);
     els.img.hidden = !stop.img;
     if (stop.img) { els.img.src = stop.img; els.img.alt = stop.company; }
     panel.classList.toggle('is-upcoming', !!stop.upcoming);
-    panel.classList.remove('is-out', 'is-expanded');
-    panel.setAttribute('aria-expanded', 'false');
+    panel.classList.remove('is-out');
     panel.classList.add('is-in');
   };
 
@@ -803,12 +808,14 @@ function showStop(i, instant) {
   swapTimer = setTimeout(fill, 260);
 }
 
-// Small screens: the card starts compact so the track stays in view; tap it for the full story
-const COMPACT = window.matchMedia('(max-width: 760px), (max-height: 500px)');
-panel.addEventListener('click', e => {
-  if (!COMPACT.matches || e.target.closest('a')) return;
-  panel.setAttribute('aria-expanded', String(panel.classList.toggle('is-expanded')));
-});
+// The card opens to describe the corner's set piece; on phones it also shows the full note
+function setExpanded(open) {
+  panel.classList.toggle('is-expanded', open);
+  els.scene.hidden = !open;
+  els.more.setAttribute('aria-expanded', String(open));
+  els.more.textContent = open ? "Hide what's here" : "Show what's here";
+}
+els.more.addEventListener('click', () => setExpanded(!panel.classList.contains('is-expanded')));
 
 function goTo(i, wanted) {
   if (i === current && !driving) return;

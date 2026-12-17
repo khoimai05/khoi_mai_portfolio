@@ -11,13 +11,13 @@ body.journey-page.light-mode {
   background: #04050a;
   animation: none;
   color: #f5f2eb;
+  /* Race-TV graphics in Purdue colours: true black plates, Old Gold, track-paint white.
+     Sector colours appear only where they say which sector a corner is in. */
   --gold: #CFB991;
-  --glass: rgba(12, 13, 19, 0.52);
-  --glass-strong: rgba(10, 11, 16, 0.7);
-  --hair: rgba(207, 185, 145, 0.32);
-  --ink: #f5f2eb;
-  --ink-dim: rgba(245, 242, 235, 0.55);
-  --mono: 'Fira Code', ui-monospace, monospace;
+  --plate: rgba(0, 0, 0, 0.8);
+  --ink: #F2F1EC;
+  --ink-dim: rgba(242, 241, 236, 0.6);
+  --ui: 'Archivo', 'Inter', system-ui, sans-serif;
 }
 
 #circuit-canvas {
@@ -34,16 +34,14 @@ body.board-hover #circuit-canvas {
   cursor: pointer;
 }
 
-/* Shared glass */
+/* Shared surface: a flat black plate with a squared-off corner radius, like a TV graphic */
 #tower,
 #corner-panel,
 #telemetry,
 #circuit-controls button {
-  background: var(--glass);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  border: 1px solid var(--hair);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background: var(--plate);
+  border: 0;
+  border-radius: 3px;
 }
 
 /* ── Loading ── */
@@ -56,7 +54,7 @@ body.board-hover #circuit-canvas {
   display: grid;
   gap: 10px;
   justify-items: center;
-  font-family: var(--mono);
+  font-family: var(--ui);
   font-size: 12px;
   letter-spacing: 0.08em;
   color: var(--ink-dim);
@@ -128,45 +126,15 @@ body.circuit-ready #circuit-loading {
   top: 112px;
   left: 28px;
   z-index: 4;
-  width: 206px;
-  border-radius: 10px;
+  width: 188px;
   overflow: hidden;
-  font-family: var(--mono);
+  font-family: var(--ui);
   font-variant-numeric: tabular-nums;
 }
 
-.tower-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding: 10px 14px 8px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: var(--gold);
-  background: linear-gradient(90deg, rgba(207, 185, 145, 0.16), transparent);
-}
-
-#tower-current {
-  color: var(--ink);
-  letter-spacing: 0.04em;
-  font-size: 12px;
-}
-
-.tower-sectors {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
-  height: 3px;
-}
-
-.tower-sectors .s1 { background: #ff2d3d; }
-.tower-sectors .s2 { background: #2f7bff; }
-.tower-sectors .s3 { background: #ffd21f; }
-
 #timing-tower {
   margin: 0;
-  padding: 4px 0;
+  padding: 0;
   list-style: none;
 }
 
@@ -174,48 +142,62 @@ body.circuit-ready #circuit-loading {
   margin: 0;
 }
 
+#timing-tower li + li {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
 #timing-tower button {
-  position: relative;
   display: grid;
-  grid-template-columns: 22px 3px 1fr auto;
+  grid-template-columns: 26px 4px 1fr auto;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 6px 14px 6px 10px;
+  padding: 0 12px 0 0;
+  height: 32px;
   border: 0;
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 14px;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 #timing-tower button:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+#timing-tower button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
 }
 
 .tt-pos {
-  font-size: 12px;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
   font-weight: 700;
-  text-align: center;
+  font-stretch: 75%;
   color: var(--ink-dim);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .tt-bar {
-  height: 16px;
-  border-radius: 1px;
+  align-self: stretch;
   background: var(--sector, var(--gold));
 }
 
 .tt-code {
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-size: 16px;
+  font-weight: 800;
+  font-stretch: 70%;
+  letter-spacing: 0.02em;
 }
 
 .tt-year {
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 500;
+  font-stretch: 85%;
   color: var(--ink-dim);
 }
 
@@ -225,142 +207,126 @@ body.circuit-ready #circuit-loading {
 }
 
 #timing-tower button[aria-current="true"] {
-  background: linear-gradient(90deg, rgba(207, 185, 145, 0.95), rgba(207, 185, 145, 0.75));
-  color: #0b0b0d;
+  background: var(--gold);
+  color: #000;
 }
 
-#timing-tower button[aria-current="true"] .tt-pos,
+#timing-tower button[aria-current="true"] .tt-pos {
+  color: #000;
+  background: rgba(0, 0, 0, 0.12);
+}
+
 #timing-tower button[aria-current="true"] .tt-year {
-  color: rgba(11, 11, 13, 0.7);
+  color: rgba(0, 0, 0, 0.65);
 }
 
-#timing-tower button[aria-current="true"] .tt-code,
-#timing-tower button[aria-current="true"] .tt-bar {
-  opacity: 1;
-}
-
-/* ── Corner panel ── */
+/* ── Corner panel: a lower third ──
+   A sector-coloured flag carries the corner number; the plate beside it has a
+   slanted trailing edge. Arriving at a corner wipes it in from the flag. */
 #corner-panel {
   position: fixed;
   left: 28px;
   bottom: 28px;
-  width: min(380px, calc(100vw - 56px));
+  width: min(400px, calc(100vw - 56px));
   z-index: 4;
-  border-radius: 12px;
-  overflow: hidden;
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  background: none;
+  font-family: var(--ui);
+  --sector: var(--gold);
 }
 
-#corner-panel::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 2px;
-  background: linear-gradient(90deg, var(--gold), rgba(207, 185, 145, 0));
-  z-index: 1;
-}
-
-#corner-panel.is-upcoming::before {
-  background: repeating-linear-gradient(90deg, var(--gold) 0 10px, transparent 10px 18px);
-}
-
-#corner-panel > * {
-  transition: opacity 0.26s ease, transform 0.26s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-#corner-panel.is-out > * {
-  opacity: 0;
-  transform: translateX(-14px);
-}
-
-#corner-panel.is-in .corner-body > * {
-  animation: panel-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-#corner-panel.is-in .corner-body > :nth-child(2) { animation-delay: 0.04s; }
-#corner-panel.is-in .corner-body > :nth-child(3) { animation-delay: 0.08s; }
-#corner-panel.is-in .corner-body > :nth-child(4) { animation-delay: 0.12s; }
-#corner-panel.is-in .corner-body > :nth-child(5) { animation-delay: 0.16s; }
-
-@keyframes panel-in {
-  from {
-    opacity: 0;
-    transform: translateX(16px);
-  }
-}
-
-#corner-image {
-  display: block;
-  width: 100%;
-  height: 118px;
-  object-fit: cover;
-  -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent);
-  mask-image: linear-gradient(180deg, #000 55%, transparent);
-  opacity: 0.85;
-}
-
-.corner-body {
-  padding: 14px 18px 18px;
-}
-
-#corner-image:not([hidden]) + .corner-body {
-  margin-top: -28px;
-  position: relative;
-}
-
-.corner-kicker {
-  display: flex;
-  justify-content: space-between;
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--ink-dim);
+.corner-flag {
+  background: var(--sector);
+  color: #000;
+  border-radius: 3px 0 0 3px;
+  transform-origin: top;
 }
 
 #corner-num {
-  color: var(--gold);
-  font-weight: 700;
+  display: block;
+  padding: 10px 0 0;
+  text-align: center;
+  font-size: 30px;
+  font-weight: 800;
+  font-stretch: 62%;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
-#corner-sector {
-  font-weight: 700;
-  margin-left: 4px;
+#corner-panel.is-start #corner-num {
+  font-size: 18px;
+  padding-top: 13px;
+}
+
+.corner-main {
+  padding: 14px 34px 16px 16px;
+  background: var(--plate);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%);
+}
+
+.corner-head {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+#corner-image {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 2px;
 }
 
 #corner-company {
-  margin: 6px 0 2px;
-  font-family: var(--mono);
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
+  margin: 0;
+  font-size: 34px;
+  font-weight: 800;
+  font-stretch: 62%;
+  line-height: 0.95;
+  letter-spacing: 0;
   color: var(--ink);
 }
 
 #corner-role {
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--gold);
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 8px 2px;
+  background: var(--gold);
+  color: #000;
+  font-size: 14px;
+  font-weight: 600;
+  font-stretch: 90%;
+  line-height: 1.3;
 }
 
 #corner-meta {
-  margin-top: 4px;
-  font-family: var(--mono);
-  font-size: 12px;
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.45;
   color: var(--ink-dim);
 }
 
 .corner-about {
   display: block;
-  margin-bottom: 2px;
-  color: rgba(245, 242, 235, 0.78);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.corner-when {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 14px;
 }
 
 #corner-note {
   margin: 12px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  font-size: 14px;
-  line-height: 1.5;
-  color: rgba(245, 242, 235, 0.86);
+  padding-top: 11px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink);
 }
 
 #corner-note:empty {
@@ -369,24 +335,82 @@ body.circuit-ready #circuit-loading {
 
 #corner-note strong {
   color: var(--gold);
-  font-family: var(--mono);
+  font-weight: 700;
+}
+
+#corner-more {
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+#corner-more:hover {
+  color: var(--ink);
+}
+
+#corner-more:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
 }
 
 #corner-scene {
-  margin-top: 10px;
-  padding-left: 10px;
-  border-left: 2px solid rgba(207, 185, 145, 0.5);
-  font-family: var(--mono);
-  font-size: 11.5px;
+  margin: 8px 0 0;
+  font-size: 13px;
   line-height: 1.5;
-  color: rgba(245, 242, 235, 0.6);
+  color: var(--ink-dim);
 }
 
-#corner-scene:empty {
-  display: none;
+/* leaving a corner: the plate drops out */
+#corner-panel > * {
+  transition: opacity 0.2s ease;
 }
 
-#corner-panel.is-in .corner-body > :nth-child(6) { animation-delay: 0.2s; }
+#corner-panel.is-out > * {
+  opacity: 0;
+}
+
+/* arriving: flag drops, then the plate and the role strip wipe out from it */
+#corner-panel.is-in .corner-flag {
+  animation: flag-in 0.24s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+}
+
+#corner-panel.is-in .corner-main {
+  animation: plate-in 0.46s cubic-bezier(0.2, 0.8, 0.2, 1) 0.12s both;
+}
+
+#corner-panel.is-in #corner-role {
+  animation: strip-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) 0.34s both;
+}
+
+@keyframes flag-in {
+  from { transform: scaleY(0); }
+}
+
+@keyframes plate-in {
+  from { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); }
+}
+
+@keyframes strip-in {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #corner-panel.is-in .corner-flag,
+  #corner-panel.is-in .corner-main,
+  #corner-panel.is-in #corner-role {
+    animation: none;
+  }
+}
 
 /* ── Telemetry ── */
 #telemetry {
@@ -398,9 +422,8 @@ body.circuit-ready #circuit-loading {
   grid-template-columns: auto auto;
   column-gap: 18px;
   row-gap: 8px;
-  padding: 12px 16px 12px;
-  border-radius: 12px;
-  font-family: var(--mono);
+  padding: 10px 14px 12px;
+  font-family: var(--ui);
   font-variant-numeric: tabular-nums;
 }
 
@@ -411,8 +434,9 @@ body.circuit-ready #circuit-loading {
 }
 
 #tele-speed {
-  font-size: 34px;
-  font-weight: 700;
+  font-size: 40px;
+  font-weight: 800;
+  font-stretch: 62%;
   min-width: 3ch;
   text-align: right;
   line-height: 1;
@@ -437,14 +461,14 @@ body.circuit-ready #circuit-loading {
 }
 
 #tele-gear {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 26px;
+  font-weight: 800;
+  font-stretch: 62%;
   color: var(--gold);
 }
 
 .tele-gear small {
-  font-size: 9px;
-  letter-spacing: 0.12em;
+  font-size: 11px;
   color: var(--ink-dim);
   margin-top: 3px;
 }
@@ -504,12 +528,16 @@ body.map-view #telemetry {
   min-width: 48px;
   height: 46px;
   padding: 0 16px;
-  border-radius: 10px;
   color: var(--ink);
-  font-family: var(--mono);
+  font-family: var(--ui);
   font-size: 15px;
   cursor: pointer;
   transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+
+#circuit-controls button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 
 #circuit-controls button:hover,
@@ -524,7 +552,7 @@ body.map-view #telemetry {
   bottom: 28px;
   transform: translateX(-50%);
   z-index: 4;
-  font-family: var(--mono);
+  font-family: var(--ui);
   font-size: 11px;
   color: rgba(245, 242, 235, 0.42);
   transition: opacity 0.6s ease;
@@ -540,7 +568,7 @@ body.map-view #telemetry {
   top: 140px;
   left: 28px;
   right: 28px;
-  font-family: var(--mono);
+  font-family: var(--ui);
 }
 
 .nav-links a[aria-current="page"] {
@@ -548,14 +576,10 @@ body.map-view #telemetry {
   color: #CFB991;
 }
 
-/* Short windows: keep panel and tower apart */
+/* Short windows: drop the photo, then the tower */
 @media only screen and (min-width: 761px) and (max-height: 820px) {
   #corner-image {
     display: none !important;
-  }
-
-  #corner-image + .corner-body {
-    margin-top: 0 !important;
   }
 }
 
@@ -571,8 +595,10 @@ body.map-view #telemetry {
   }
 }
 
-/* Phones: no tower or telemetry, panel above the controls */
-@media only screen and (max-width: 760px) {
+/* Phones, both ways up: the card shrinks to flag, name, role and the
+   highlight on two lines, so the track stays in view. "Show what's here"
+   opens the rest. */
+@media only screen and (max-width: 760px), only screen and (max-height: 500px) {
   #tower,
   #telemetry,
   #circuit-hint {
@@ -580,111 +606,56 @@ body.map-view #telemetry {
   }
 
   #corner-panel {
-    left: 12px;
-    right: 12px;
-    bottom: 74px;
-    width: auto;
+    grid-template-columns: 34px 1fr;
   }
 
-  #corner-image {
-    height: 80px;
-  }
-
-  .corner-body {
-    padding: 12px 14px 14px;
-  }
-
-  #corner-company {
-    font-size: 22px;
-  }
-
-  #corner-note {
-    font-size: 13px;
-    margin-top: 8px;
+  #corner-num {
     padding-top: 8px;
+    font-size: 24px;
   }
 
-  #circuit-controls {
-    left: 12px;
-    right: 12px;
-    bottom: 14px;
-  }
-
-  #circuit-controls button {
-    flex: 1;
-  }
-
-  #start-lights {
-    top: 92px;
-  }
-}
-
-/* Phones, both ways up: a compact card that leaves the track visible.
-   Tap it to read the rest; it folds again at the next corner. */
-@media only screen and (max-width: 760px), only screen and (max-height: 500px) {
-  #corner-panel {
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
+  #corner-panel.is-start #corner-num {
+    font-size: 14px;
+    padding-top: 10px;
   }
 
   #corner-image {
     display: none !important;
   }
 
-  #corner-image + .corner-body {
-    margin-top: 0 !important;
-  }
-
-  .corner-body {
-    padding: 10px 14px 11px;
-  }
-
-  .corner-kicker {
-    font-size: 11px;
-  }
-
-  #corner-of::after {
-    content: "+";
-    display: inline-block;
-    width: 1em;
-    margin-left: 8px;
-    text-align: center;
-    color: var(--gold);
-    font-weight: 700;
-  }
-
-  #corner-panel.is-expanded #corner-of::after {
-    content: "\2013";
+  .corner-main {
+    padding: 10px 28px 11px 12px;
   }
 
   #corner-company {
-    margin: 2px 0 0;
-    font-size: 19px;
+    font-size: 26px;
   }
 
   #corner-role {
-    font-size: 13px;
+    margin-top: 4px;
+    font-size: 12px;
   }
 
   #corner-meta {
-    margin-top: 2px;
-    font-size: 11px;
+    margin-top: 7px;
+    font-size: 12px;
+  }
+
+  .corner-about,
+  .corner-when {
+    display: block;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .corner-about {
-    display: inline;
-  }
-
-  .corner-about::after {
-    content: " \00b7  ";
+  .corner-when span + span::before {
+    content: ", ";
   }
 
   #corner-note {
-    margin-top: 6px;
-    padding-top: 6px;
+    margin-top: 7px;
+    padding-top: 7px;
     font-size: 13px;
     line-height: 1.4;
     display: -webkit-box;
@@ -693,20 +664,9 @@ body.map-view #telemetry {
     overflow: hidden;
   }
 
-  #corner-scene {
-    display: none;
-  }
-
-  #corner-panel.is-expanded #corner-meta {
-    white-space: normal;
-  }
-
-  #corner-panel.is-expanded .corner-about {
-    display: block;
-  }
-
-  #corner-panel.is-expanded .corner-about::after {
-    content: none;
+  #corner-more {
+    margin-top: 6px;
+    font-size: 12px;
   }
 
   #corner-panel.is-expanded #corner-note {
@@ -714,24 +674,46 @@ body.map-view #telemetry {
     -webkit-line-clamp: unset;
   }
 
-  #corner-panel.is-expanded #corner-scene:not(:empty) {
-    display: block;
+  #corner-panel.is-expanded .corner-about,
+  #corner-panel.is-expanded .corner-when {
+    white-space: normal;
+  }
+}
+
+/* Phones upright: card across the bottom, controls under it */
+@media only screen and (max-width: 760px) {
+  #corner-panel {
+    left: 12px;
+    right: 12px;
+    bottom: 68px;
+    width: auto;
+    max-height: calc(100dvh - 160px);
+    overflow-y: auto;
+  }
+
+  #circuit-controls {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+  }
+
+  #circuit-controls button {
+    flex: 1;
+    height: 44px;
+  }
+
+  #start-lights {
+    top: 92px;
   }
 }
 
 /* Phones on their side: a narrow card bottom-left, small controls bottom-right */
 @media only screen and (min-width: 761px) and (max-height: 500px) {
-  #tower,
-  #telemetry,
-  #circuit-hint {
-    display: none;
-  }
-
   #corner-panel {
     left: 12px;
     bottom: 12px;
-    width: min(300px, 42vw);
-    max-height: calc(100vh - 100px);
+    width: min(320px, 42vw);
+    max-height: calc(100dvh - 100px);
     overflow-y: auto;
   }
 

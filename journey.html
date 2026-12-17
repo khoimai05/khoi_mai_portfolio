@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Fira+Code:wght@400;500;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Fira+Code:wght@400;500;700&family=Archivo:wdth,wght@62..125,400..800&display=swap"
     rel="stylesheet">
 
   <link rel="stylesheet" href="./css/layout.css">
@@ -75,21 +75,24 @@
 
   <!-- Timing tower: one row per corner -->
   <nav id="tower" aria-label="Corners">
-    <div class="tower-head"><span>CAREER</span><span id="tower-current">S/F</span></div>
-    <div class="tower-sectors" aria-hidden="true"><span class="s1"></span><span class="s2"></span><span class="s3"></span></div>
     <ol id="timing-tower"></ol>
   </nav>
 
   <!-- Corner detail -->
   <section id="corner-panel" aria-live="polite">
-    <img id="corner-image" alt="" hidden>
-    <div class="corner-body">
-      <div class="corner-kicker"><span><span id="corner-num"></span> <span id="corner-sector"></span></span><span id="corner-of"></span></div>
-      <h1 id="corner-company"></h1>
-      <div id="corner-role"></div>
+    <div class="corner-flag"><span id="corner-num"></span></div>
+    <div class="corner-main">
+      <div class="corner-head">
+        <img id="corner-image" alt="" hidden>
+        <div>
+          <h1 id="corner-company"></h1>
+          <div id="corner-role"></div>
+        </div>
+      </div>
       <div id="corner-meta"></div>
       <p id="corner-note"></p>
-      <div id="corner-scene"></div>
+      <button type="button" id="corner-more" aria-expanded="false" aria-controls="corner-scene">Show what's here</button>
+      <p id="corner-scene" hidden></p>
     </div>
   </section>
 
