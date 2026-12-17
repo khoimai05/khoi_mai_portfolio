@@ -146,26 +146,9 @@
 
   <div id="circuit-controls">
     <button type="button" id="btn-prev" aria-label="Previous corner">&larr;</button>
-    <button type="button" id="btn-results" aria-haspopup="dialog">results</button>
     <button type="button" id="btn-view" aria-pressed="false">map</button>
     <button type="button" id="btn-next" aria-label="Next corner">&rarr;</button>
   </div>
-  <!-- Lap complete: every corner on one card, like a race classification -->
-  <section id="lap-results" role="dialog" aria-modal="true" aria-labelledby="lap-title" hidden>
-    <div class="lr-plate">
-      <header class="lr-head">
-        <h2 id="lap-title">Lap complete</h2>
-        <p class="lr-sub">Purdue to Tesla, 2024 to 2027</p>
-      </header>
-      <ol class="lr-rows" id="lr-rows"></ol>
-      <footer class="lr-foot">
-        <button type="button" id="lr-again">Go round again</button>
-        <a href="./index.html#work-experience-section">Full experience on the home page</a>
-        <button type="button" id="lr-close">Back to the circuit</button>
-      </footer>
-    </div>
-  </section>
-
   <div id="circuit-hint">scroll, arrow keys or click a board</div>
 
   <noscript><p class="journey-noscript">This page needs JavaScript to draw the circuit. The full list of roles is on the <a href="./index.html#work-experience-section">home page</a>.</p></noscript>

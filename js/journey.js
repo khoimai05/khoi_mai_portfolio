@@ -583,7 +583,6 @@ const carKit = buildCar({ MOBILE, hdr, renderer });
 const car = carKit.car;
 scene.add(car);
 
-
 // ─── Light trails (rear light + wingtips) ────────────────────────────────────
 class Trail {
   constructor(local, width, color, n = 46) {
@@ -727,10 +726,7 @@ function stepCar(dt) {
   const rem = (target - s) * dir * LENGTH;
   if (rem <= 0.02) {
     s = target; speed = 0; accelState = 0;
-    if (driving) {
-      driving = false; arrivedAt = performance.now();
-      if (lapPending && current === 0) { lapPending = false; setTimeout(openResults, 900); }
-    }
+    if (driving) { driving = false; arrivedAt = performance.now(); }
     return;
   }
   const limit = Math.min(profileAt(s, dir), Math.sqrt(2 * DECEL * rem) + 1.2);
@@ -843,10 +839,8 @@ function setExpanded(open) {
 }
 els.more.addEventListener('click', () => setExpanded(!panel.classList.contains('is-expanded')));
 
-let lapPending = false;   // driving from the last corner across the line: show the results on arrival
 function goTo(i, wanted) {
   if (i === current && !driving) return;
-  lapPending = i === 0 && current === LAST_DRIVEN && wanted > 0;
   current = i;
   showStop(i);
   history.replaceState(null, '', i === 0 ? location.pathname : `#t${i}`);
@@ -860,70 +854,12 @@ function goTo(i, wanted) {
   if (newDir !== dir) speed = 0;
   dir = newDir;
   target = s + delta;
-  if (REDUCED) { s = target; speed = 0; arrivedAt = performance.now(); if (lapPending) { lapPending = false; openResults(); } return; }
+  if (REDUCED) { s = target; speed = 0; arrivedAt = performance.now(); return; }
   driving = true;
 }
 
 const next = () => goTo((current + 1) % STOPS.length, 1);
 const prev = () => goTo((current - 1 + STOPS.length) % STOPS.length, -1);
-
-// ─── Lap results ─────────────────────────────────────────────────────────────
-// A race classification: every stop on one card, in order, each row a way back to
-// its corner. It opens when you cross the line after the last corner, and from
-// the results button; it is also the quickest read for anyone who wants just the facts.
-const results = document.getElementById('lap-results');
-const resultsBtn = document.getElementById('btn-results');
-{
-  const rows = document.getElementById('lr-rows');
-  STOPS.forEach((st, i) => {
-    if (i > LAST_DRIVEN) return;
-    const li = document.createElement('li');
-    li.className = 'lr-row';
-    li.style.setProperty('--sector', st.sector ? cssHex(SECTOR_COLORS[st.sector]) : '#CFB991');
-    li.style.setProperty('--i', i);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'lr-go';
-    btn.setAttribute('aria-label', `${st.company}, ${st.role}: go to ${i === 0 ? 'the start' : 'turn ' + i}`);
-    const [when, where] = (st.meta || '').split(' · ');
-    btn.innerHTML = `
-      <span class="lr-flag" aria-hidden="true">${i === 0 ? 'S' : i}</span>
-      <span class="lr-who"><span class="lr-name"></span><span class="lr-about"></span></span>
-      <span class="lr-role"></span>
-      <span class="lr-when"></span>
-      <span class="lr-note"></span>`;
-    btn.querySelector('.lr-name').textContent = st.company;
-    btn.querySelector('.lr-about').textContent = st.about || (i === 0 ? 'Where it starts' : '');
-    btn.querySelector('.lr-role').textContent = st.role;
-    btn.querySelector('.lr-when').textContent = where ? `${when}, ${where}` : when;
-    // the corner's headline result (the start has none)
-    if (i > 0) btn.querySelector('.lr-note').innerHTML = st.note;
-    btn.addEventListener('click', () => { closeResults(); userActed(); goTo(i, 0); });
-    li.appendChild(btn);
-    rows.appendChild(li);
-  });
-}
-let resultsReturn = null;
-function openResults() {
-  if (!results.hidden) return;
-  resultsReturn = document.activeElement;
-  results.hidden = false;
-  results.classList.remove('is-in');
-  void results.offsetWidth;          // restart the wipe
-  results.classList.add('is-in');
-  document.body.classList.add('results-open');
-  document.getElementById('lr-close').focus({ preventScroll: true });
-}
-function closeResults() {
-  if (results.hidden) return;
-  results.hidden = true;
-  document.body.classList.remove('results-open');
-  if (resultsReturn && resultsReturn.focus) resultsReturn.focus({ preventScroll: true });
-}
-resultsBtn.addEventListener('click', () => { userActed(); openResults(); });
-document.getElementById('lr-close').addEventListener('click', closeResults);
-document.getElementById('lr-again').addEventListener('click', () => { closeResults(); userActed(); goTo(1, 1); });
-results.addEventListener('click', e => { if (e.target === results) closeResults(); });
 
 // ─── Camera ──────────────────────────────────────────────────────────────────
 let mapView = false;
@@ -995,43 +931,17 @@ function setMapView(on) {
 
 const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
-// The opening shot. First visit in a session: a drone flyover, high over the whole
-// circuit, then low past every corner in order, diving onto the grid as the lights come
-// on. After that, a short swoop down from above.
-const FLYOVER = !REDUCED && !sessionStorage.getItem('journey-flown');
-let INTRO_MS = REDUCED ? 0 : FLYOVER ? 9500 : 4200;
+
+const INTRO_MS = REDUCED ? 0 : 4200;
 let introStart = performance.now();
 let introDone = REDUCED;
 const introFrom = center.clone().add(new THREE.Vector3(40, 260, 210));
-let flyPath = null, flyLook = null, flyT = 0;   // flyT: seconds into the flyover
-function buildFlyover() {
-  const pos = [introFrom.clone(), center.clone().add(new THREE.Vector3(10, 120, 120))];
-  const look = [center.clone(), center.clone()];
-  STOPS.forEach((st, i) => {
-    if (i === 0 || i > LAST_DRIVEN) return;
-    const pc = st.pieceCenter;
-    // from the infield side of each corner, low enough to feel the height, looking out at it
-    const inward = center.clone().sub(pc).setY(0).normalize();
-    pos.push(pc.clone().addScaledVector(inward, 26).setY(GROUND_Y + 20));
-    look.push(pc.clone().setY(GROUND_Y + 6));
-  });
-  pos.push(new THREE.Vector3()); look.push(new THREE.Vector3());   // the grid: filled in live each frame
-  flyPath = new THREE.CatmullRomCurve3(pos, false, 'centripetal');
-  flyLook = new THREE.CatmullRomCurve3(look, false, 'centripetal');
-}
 
 // ─── Input ───────────────────────────────────────────────────────────────────
 let introCancelled = false;
-function endFlyover() {
-  if (!flyPath) return;
-  flyPath = null;
-  document.body.classList.remove('is-flyover');
-  hint.textContent = 'scroll, arrow keys or click a board';
-}
 function userActed() {
   hint.classList.add('is-gone');
   introDone = true;
-  endFlyover();
   if (!introCancelled) { introCancelled = true; endLights(); }
 }
 
@@ -1041,16 +951,6 @@ viewBtn.addEventListener('click', () => { userActed(); setMapView(!mapView); });
 
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (!results.hidden) {
-    if (e.key === 'Escape') { e.preventDefault(); closeResults(); }
-    else if (e.key === 'Tab') {   // keep focus inside the card
-      const f = [...results.querySelectorAll('button, a')];
-      const k = f.indexOf(document.activeElement);
-      if (e.shiftKey && k <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
-      else if (!e.shiftKey && k === f.length - 1) { e.preventDefault(); f[0].focus(); }
-    }
-    return;
-  }
   if (['ArrowRight', 'ArrowDown', 'PageDown'].includes(e.key) || (e.key === ' ' && e.target === document.body)) {
     e.preventDefault(); userActed(); next();
   } else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) {
@@ -1062,7 +962,6 @@ window.addEventListener('keydown', e => {
 
 let wheelAcc = 0, wheelLock = 0;
 window.addEventListener('wheel', e => {
-  if (!results.hidden) return;   // let the card scroll
   e.preventDefault();
   const now = performance.now();
   if (now < wheelLock) return;
@@ -1118,7 +1017,7 @@ function endLights() {
 function runLights() {
   if (REDUCED) { introCancelled = true; return; }
   const bulbs = lightsEl.querySelectorAll('span');
-  const t0 = INTRO_MS - (flyPath ? 2200 : 600);   // after a flyover, the lights come on as it dives onto the grid
+  const t0 = INTRO_MS - 600;
   lightTimers.push(setTimeout(() => lightsEl.classList.add('is-on'), t0));
   bulbs.forEach((b, i) => lightTimers.push(setTimeout(() => { b.classList.add('lit'); setGantry(i + 1); }, t0 + 500 + i * 650)));
   const out = t0 + 500 + 4 * 650 + 700 + Math.random() * 800;
@@ -1171,8 +1070,7 @@ function adaptQuality(rawDt) {
 
 function frame(now) {
   adaptQuality((now - last) / 1000);
-  const rawDt = (now - last) / 1000;
-  const dt = Math.min(rawDt, 0.05);
+  const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
   const time = now / 1000;
 
@@ -1236,18 +1134,7 @@ function frame(now) {
   else if (driving) rig = chaseRig(p, flat, side);
   else rig = heroRig(p, flat.clone().multiplyScalar(dir), side, STOPS[current], time - arrivedAt / 1000);
 
-  if (!introDone && flyPath) {
-    // real time, but a stall (the reflection snapshot, a busy machine) pauses the shot rather than skipping it
-    flyT += Math.min(rawDt, 0.25);
-    const x = Math.min(flyT * 1000 / INTRO_MS, 1);
-    // the last points are wherever the grid camera is now
-    flyPath.points[flyPath.points.length - 1].copy(rig.pos);
-    flyLook.points[flyLook.points.length - 1].copy(rig.look);
-    const e = x * x * (3 - 2 * x);
-    flyPath.getPoint(Math.min(1, e), camPos);
-    flyLook.getPoint(Math.min(1, e), camLook);
-    if (x >= 1) { introDone = true; endFlyover(); }
-  } else if (!introDone) {
+  if (!introDone) {
     const x = Math.min((now - introStart) / INTRO_MS, 1);
     const e = easeInOut(x);
     const from = introFrom.clone().sub(center).applyAxisAngle(UP, (1 - e) * 0.9).add(center);
@@ -1474,12 +1361,6 @@ function captureReflections() {
     const rig = heroRig(racingPoint(s), tan.clone().setY(0).normalize(), sd, STOPS[deepIdx], 0);
     camPos.copy(rig.pos); camLook.copy(rig.look);
   } else {
-    if (FLYOVER) {
-      buildFlyover();
-      sessionStorage.setItem('journey-flown', '1');
-      document.body.classList.add('is-flyover');
-      hint.textContent = 'click, scroll or press a key to skip';
-    }
     runLights();
   }
 })();
