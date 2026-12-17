@@ -684,6 +684,10 @@ a.icon-link {
   -webkit-tap-highlight-color: transparent;
 }
 #pit-car svg { display: block; overflow: visible; }
+/* before it rolls in, it waits just off to the left, out of sight */
+#pit-car.pc-waiting svg { opacity: 0; transform: translateX(-90px); }
+/* its trips off screen shouldn't widen the page */
+#footer { overflow-x: clip; }
 #pit-car .pc-gold { fill: #CFB991; }
 #pit-car .pc-dark { fill: #121212; }
 /* on the dark page the black parts need an edge to show up */

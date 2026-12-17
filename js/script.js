@@ -1190,17 +1190,79 @@ const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').mat
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ─── The parked car in the footer ────────────────────────────────────────────
-// Click it and it launches off screen before the Journey page loads.
+// It rolls into its spot the first time you reach the bottom, and once a visit,
+// if you've been around a while, it takes a lap: off to the right, back in from
+// the left edge, and parks. Click it and it launches into the Journey page.
 document.addEventListener('DOMContentLoaded', () => {
     const car = document.getElementById('pit-car');
     if (!car) return;
+    const svg = car.querySelector('svg');
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let busy = null;          // the running animation, so a click can cut it short
+
     car.addEventListener('click', (e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;   // new tab: just follow the link
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        if (still) return;
         e.preventDefault();
+        svg.getAnimations().forEach(a => a.cancel());
+        car.classList.remove('pc-waiting');
         car.classList.add('is-leaving');
         setTimeout(() => { window.location.href = car.href; }, 650);
     });
     // coming back with the browser's back button: park it again
     window.addEventListener('pageshow', () => car.classList.remove('is-leaving'));
+    if (still) return;
+
+    // how far it has to go to be just off the left / right edge of the screen
+    const offLeft = () => -(car.getBoundingClientRect().left + 90);
+    const offRight = () => window.innerWidth - car.getBoundingClientRect().left + 30;
+    const brake = 'cubic-bezier(0.15, 0.7, 0.25, 1)';
+
+    function rollIn() {
+        car.classList.remove('pc-waiting');
+        busy = svg.animate([
+            { transform: 'translateX(-90px)', opacity: 0 },
+            { transform: 'translateX(3px) rotate(0.8deg)', opacity: 1, offset: 0.82 },   // nose dips as it brakes
+            { transform: 'translateX(0) rotate(0)', opacity: 1 }
+        ], { duration: 1300, easing: brake });
+    }
+
+    function driveBy() {
+        sessionStorage.setItem('pitCarLap', '1');
+        const out = svg.animate([
+            { transform: 'translateX(0)' },
+            { transform: 'translateX(-3px) rotate(-2deg)', offset: 0.15 },             // squats as it pulls away
+            { transform: `translateX(${offRight()}px)` }
+        ], { duration: 900, easing: 'cubic-bezier(0.55, 0, 0.9, 0.4)', fill: 'forwards' });
+        busy = out;
+        out.onfinish = () => {
+            setTimeout(() => {
+                const back = svg.animate([
+                    { transform: `translateX(${offLeft()}px)` },
+                    { transform: 'translateX(4px) rotate(1deg)', offset: 0.86 },
+                    { transform: 'translateX(0) rotate(0)' }
+                ], { duration: 1500, easing: brake });
+                out.cancel();
+                busy = back;
+            }, 700);
+        };
+    }
+
+    // wait off to the side until the footer comes into view
+    car.classList.add('pc-waiting');
+    let inView = false, arrived = false;
+    const start = performance.now();
+    new IntersectionObserver(([entry]) => {
+        inView = entry.isIntersecting;
+        if (inView && !arrived) { arrived = true; rollIn(); }
+    }, { threshold: 0.6 }).observe(car);
+
+    const lap = setInterval(() => {
+        if (sessionStorage.getItem('pitCarLap')) { clearInterval(lap); return; }
+        const idle = !busy || busy.playState === 'finished' || busy.playState === 'idle';
+        if (inView && arrived && idle && performance.now() - start > 25000 && !car.classList.contains('is-leaving')) {
+            clearInterval(lap);
+            driveBy();
+        }
+    }, 1000);
 });
