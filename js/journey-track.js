@@ -394,8 +394,9 @@ float wetNoise(vec2 p) {
       }
     });
     const purdue = [placeBoard('Boiler Up', '', 0), placeBoard('West Lafayette', '', 0, true)];
-    // one place per corner, by stop index (Algoverse was remote)
-    const CITY = { 1: ['Saigon', '2024'], 2: ['Remote', '2025'], 3: ['Saigon', '2025'], 4: ['Carmel', '2026'], 5: ['Chicago', '2026'], 6: ['Palo Alto', '2027'] };
+    // one place per corner, by stop index. Algoverse was remote, so its corner has no
+    // place board: its wall keeps the sector's chevrons
+    const CITY = { 1: ['Ho Chi Minh City', '2024'], 3: ['Ho Chi Minh City', '2025'], 4: ['Carmel', '2026'], 5: ['Chicago', '2026'], 6: ['Palo Alto', '2027'] };
     const cornerCells = {};
     STOPS.forEach((st, i) => { if (CITY[i]) cornerCells[i] = placeBoard(CITY[i][0], CITY[i][1], st.sector); });
 
