@@ -56,7 +56,7 @@ const STOPS = [
   },
   {
     num: 'T4', code: 'ZOT', short: 'Zotec', year: '2026', apex: 8, sector: 2,
-    company: 'Zotec', about: 'Medical Billing Company', role: 'Data Scientist Intern', meta: 'Jun 2026 – Aug 2026 · Carmel, IN',
+    company: 'Zotec', about: 'Revenue Cycle Management', role: 'Data Scientist Intern', meta: 'Jun 2026 – Aug 2026 · Carmel, IN',
     note: '<strong>13</strong>-day ML retraining across <strong>120M+</strong> claims',
     img: './assets/images/zotec.png',
     scene: 'Carmel, the roundabout capital: claims ride up the model at the centre and come out paid, while 13 lamps count the retraining days'
