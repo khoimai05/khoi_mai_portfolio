@@ -85,108 +85,29 @@ export function buildTrack(ctx) {
   }
 
   // ── Procedural textures ───────────────────────────────────────────────────
-  // Tileable value noise
-  function makeNoise(seed = 1) {
-    const perm = new Uint8Array(512);
-    let x = seed * 9301 + 49297;
-    for (let i = 0; i < 256; i++) { x = (x * 9301 + 49297) % 233280; perm[i] = (x / 233280) * 256; }
-    for (let i = 0; i < 256; i++) perm[i + 256] = perm[i];
-    const sm = t => t * t * (3 - 2 * t);
-    return (px, py, period) => {
-      const xi = Math.floor(px), yi = Math.floor(py);
-      const xf = px - xi, yf = py - yi;
-      const h = (a, b) => perm[(perm[((a % period) + period) % period] + (((b % period) + period) % period)) & 255] / 255;
-      const v00 = h(xi, yi), v10 = h(xi + 1, yi), v01 = h(xi, yi + 1), v11 = h(xi + 1, yi + 1);
-      const sx = sm(xf), sy = sm(yf);
-      return (v00 * (1 - sx) + v10 * sx) * (1 - sy) + (v01 * (1 - sx) + v11 * sx) * sy;
-    };
-  }
-
+  // The pixels come from js/asphalt-worker.js (started in the page head). The textures
+  // exist now so the material compiles with them; their pixels land before first render.
   function asphaltMaps() {
-    const S = MOBILE ? 512 : 1024;
-    const noise = makeNoise(7);
-    const height = new Float32Array(S * S);
-    const albedo = new Float32Array(S * S);
-    for (let y = 0; y < S; y++) {
-      for (let x = 0; x < S; x++) {
-        let f = 0, amp = 0.5, tot = 0;
-        for (let o = 0; o < 5; o++) {
-          const per = 8 << o;
-          f += noise((x / S) * per, (y / S) * per, per) * amp;
-          tot += amp; amp *= 0.55;
-        }
-        f /= tot;
-        const i = y * S + x;
-        height[i] = f * 0.6;
-        albedo[i] = 0.17 + (f - 0.5) * 0.12;
-      }
-    }
-    // aggregate: lighter stones and the odd dark bitumen fleck
-    const stones = S * S * 0.018;
-    for (let k = 0; k < stones; k++) {
-      const cx = Math.random() * S, cy = Math.random() * S;
-      const r = 0.6 + Math.random() * (Math.random() < 0.1 ? 3 : 1.6);
-      const light = Math.random() < 0.82;
-      const tone = light ? 0.22 + Math.random() * 0.22 : 0.06;
-      for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) {
-        for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) {
-          const d = Math.hypot(dx, dy);
-          if (d > r) continue;
-          const xx = ((Math.floor(cx) + dx) % S + S) % S, yy = ((Math.floor(cy) + dy) % S + S) % S;
-          const i = yy * S + xx;
-          const k2 = 1 - d / r;
-          albedo[i] = albedo[i] * (1 - k2 * 0.85) + tone * k2 * 0.85;
-          height[i] += (light ? 0.35 : -0.1) * Math.sqrt(k2);
-        }
-      }
-    }
-    // a few hairline cracks
-    for (let c = 0; c < 6; c++) {
-      let x = Math.random() * S, y = Math.random() * S, a = Math.random() * Math.PI * 2;
-      for (let s = 0; s < S * 0.25; s++) {
-        a += (Math.random() - 0.5) * 0.5;
-        x += Math.cos(a); y += Math.sin(a);
-        const i = (((y | 0) % S + S) % S) * S + (((x | 0) % S + S) % S);
-        albedo[i] *= 0.45; height[i] -= 0.4;
-      }
-    }
-
-    const make = (fill, linear) => {
-      const c = document.createElement('canvas');
-      c.width = c.height = S;
-      const cx = c.getContext('2d');
-      const img = cx.createImageData(S, S);
-      fill(img.data);
-      cx.putImageData(img, 0, 0);
-      const t = new THREE.CanvasTexture(c);
+    const make = linear => {
+      const t = new THREE.DataTexture(new Uint8Array([40, 40, 41, 255]), 1, 1);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.magFilter = THREE.LinearFilter;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.generateMipmaps = true;
       t.anisotropy = ANISO;
       t.colorSpace = linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+      t.needsUpdate = true;
       return t;
     };
-    const map = make(d => {
-      for (let i = 0; i < S * S; i++) {
-        const v = Math.max(0, Math.min(1, albedo[i])) ** (1 / 2.2) * 255;
-        d[i * 4] = v; d[i * 4 + 1] = v; d[i * 4 + 2] = v * 1.03; d[i * 4 + 3] = 255;
+    const out = { map: make(false), normalMap: make(true), roughMap: make(true) };
+    const fill = r => {
+      for (const k of ['map', 'normalMap', 'roughMap']) {
+        out[k].image = { data: new Uint8Array(r[k].buffer), width: r.S, height: r.S };
+        out[k].needsUpdate = true;
       }
-    });
-    const normalMap = make(d => {
-      const k = 2.2;
-      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-        const h = (xx, yy) => height[(((yy % S) + S) % S) * S + (((xx % S) + S) % S)];
-        let nx = (h(x - 1, y) - h(x + 1, y)) * k, ny = (h(x, y - 1) - h(x, y + 1)) * k, nz = 1;
-        const l = Math.hypot(nx, ny, nz);
-        const i = (y * S + x) * 4;
-        d[i] = (nx / l * 0.5 + 0.5) * 255; d[i + 1] = (ny / l * 0.5 + 0.5) * 255; d[i + 2] = (nz / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
-      }
-    }, true);
-    const roughMap = make(d => {
-      for (let i = 0; i < S * S; i++) {
-        const v = (0.72 + (height[i] - 0.3) * 0.5) * 255; // stone tops a touch smoother
-        d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = Math.max(0, Math.min(255, v)); d[i * 4 + 3] = 255;
-      }
-    }, true);
-    return { map, normalMap, roughMap };
+    };
+    out.ready = (window.asphaltPixels || Promise.reject()).then(fill).catch(() => {});
+    return out;
   }
 
   function canvasTex(w, h, draw, { repeat = false, linear = false } = {}) {
@@ -310,7 +231,7 @@ float wetNoise(vec2 p) {
     });
     const mat = new THREE.MeshBasicMaterial(decal({ map: skid, transparent: true, depthWrite: false, opacity: 0.9 }));
     const b = new Builder();
-    STOPS.slice(1).forEach(st => {
+    STOPS.slice(1).filter(st => !st.upcoming).forEach(st => {
       // one strip per tyre track, sliding across with the braking line
       for (const off of [-0.9, 0.9]) b.band(st.u - 40 / LENGTH, st.u - 4 / LENGTH, off - 0.45, off + 0.45, { liftA: 0.006, uv: 'local', step: 1, shift: racingOffset });
     });
@@ -337,16 +258,11 @@ float wetNoise(vec2 p) {
     }).mesh(new THREE.MeshBasicMaterial(decal({ vertexColors: true })));
   }
 
-  // Chequered line and the starting grid
+  // Start line and the starting grid: there is no chequered finish on this circuit
   {
     const b = new Builder();
-    const black = new THREE.Color(0x0b0b0b), white = new THREE.Color(0xd8d8d2);
-    const cells = 10, cw = W / cells, du = cw / LENGTH;
-    for (let row = 0; row < 2; row++) for (let j = 0; j < cells; j++) {
-      const u0 = (row - 1) * du;
-      b.band(u0, u0 + du, -W / 2 + j * cw, -W / 2 + (j + 1) * cw, { liftA: 0.015, quad: () => ((row + j) % 2 ? black : white) });
-    }
-    b.mesh(new THREE.MeshStandardMaterial(decal({ vertexColors: true, roughness: 0.6 })), { receive: true });
+    b.band(-0.6 / LENGTH, 0, -W / 2, W / 2, { liftA: 0.015 });
+    b.mesh(new THREE.MeshStandardMaterial(decal({ color: 0xe6e4dc, roughness: 0.55, emissive: 0xffffff, emissiveIntensity: 0.08 })), { receive: true });
 
     const grid = new Builder();
     const slotNums = [];
@@ -443,8 +359,9 @@ float wetNoise(vec2 p) {
         c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x0, 0, 3, 128); c.fillRect(x0 + 765, 0, 3, 128);   // panel joints
         c.fillStyle = 'rgba(255,255,255,0.06)'; c.fillRect(x0, 0, 768, 10);
         c.fillStyle = b.fg;
-        let size = 64;
-        do { c.font = `700 ${size}px "Fira Code", monospace`; size -= 2; } while (c.measureText(b.text).width > 640);
+        let size = 76;
+        c.fontStretch = 'semi-condensed';
+        do { c.font = `800 ${size}px "Archivo", "Inter", sans-serif`; size -= 2; } while (c.measureText(b.text).width > 640);
         c.textAlign = 'center'; c.textBaseline = 'middle';
         c.fillText(b.text, x0 + 384, 68);
         // weathering
@@ -593,5 +510,5 @@ float wetNoise(vec2 p) {
     });
   }
 
-  return { lampMat, asphalt, wetMats };
+  return { lampMat, asphalt, wetMats, ready: tex.ready };
 }

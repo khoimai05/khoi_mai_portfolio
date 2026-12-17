@@ -44,43 +44,82 @@ body.board-hover #circuit-canvas {
   border-radius: 3px;
 }
 
-/* ── Loading ── */
+/* ── Loading: the circuit outline fills as the page gets ready ── */
 #circuit-loading {
+  --p: 0.05;
   position: fixed;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
   z-index: 6;
   display: grid;
-  gap: 10px;
+  gap: 18px;
   justify-items: center;
   font-family: var(--ui);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  color: var(--ink-dim);
-  transition: opacity 0.6s ease;
+  color: var(--ink);
+  transition: opacity 0.5s ease, transform 0.6s cubic-bezier(.2,.7,.2,1);
   pointer-events: none;
 }
 
-#circuit-loading b {
-  display: block;
-  width: 180px;
-  height: 2px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
+#circuit-loading svg {
+  width: min(260px, 62vw);
+  height: auto;
+  overflow: visible;
 }
 
-#circuit-loading i {
-  display: block;
-  height: 100%;
-  background: var(--gold);
-  transform-origin: left;
-  transform: scaleX(0.04);
-  transition: transform 0.4s ease;
+#circuit-loading path {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.loader-base {
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 3.2;
+}
+
+.loader-fill {
+  stroke: var(--gold);
+  stroke-width: 3.2;
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: calc(100 - var(--p) * 100);
+  transition: stroke-dashoffset 0.7s cubic-bezier(.3,.7,.3,1);
+}
+
+.loader-start { fill: var(--ink); }
+
+.loader-car {
+  fill: #fff;
+  filter: drop-shadow(0 0 3px var(--gold)) drop-shadow(0 0 7px rgba(207, 185, 145, 0.7));
+}
+
+#circuit-loading p {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+
+.loader-title {
+  font-size: 17px;
+  font-weight: 700;
+  font-stretch: 75%;
+  letter-spacing: 0.01em;
+}
+
+.loader-step {
+  font-size: 13px;
+  color: var(--ink-dim);
 }
 
 body.circuit-ready #circuit-loading {
   opacity: 0;
+  transform: translate(-50%, -50%) scale(1.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader-car { display: none; }
+  .loader-fill { transition: none; }
 }
 
 /* ── Start lights ── */
@@ -728,4 +767,13 @@ body.map-view #telemetry {
     padding: 0 12px;
     font-size: 13px;
   }
+}
+
+/* the broadcast graphics come in with the circuit, not before it */
+#tower, #corner-panel, #telemetry, #circuit-controls, #circuit-hint {
+  transition: opacity 0.5s ease 0.15s, transform 0.4s ease;
+}
+body:not(.circuit-ready) :is(#tower, #corner-panel, #telemetry, #circuit-controls, #circuit-hint) {
+  opacity: 0;
+  pointer-events: none;
 }

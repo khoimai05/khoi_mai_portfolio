@@ -1074,495 +1074,443 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
     stop.piece = g;
   }
 
-  // ── T5 · Uber Freight, Chicago: the Jane Byrne Interchange ───────────────
-  // Where the office was: the Old Post Office straddling the Eisenhower, with
-  // the interchange's stacked ramps in front. Trucks run every road; gantry
-  // signs over the expressway show lane prices that tick, then lock in as a
-  // carrier takes the load. The Sears Tower stands behind.
+  // ── T5 · Uber Freight: a truck stop on I-80, west of Chicago ─────────────
+  // Carrier pricing seen from where the carriers are: a fuel canopy, rigs
+  // parked for the night under amber marker lights, the interstate streaming
+  // past, and a roadside sign that posts lane rates per mile. When a load
+  // books, its rate turns gold and a rig pulls out onto the highway.
   {
     const idx = 5, stop = stops[idx];
     const g = place(stop.u + ALONG, stop.outer, 20, 18);
     const FONT = '"Archivo", "Inter", system-ui, sans-serif';
-    const concrete = std(0x4a4a4e, { roughness: 0.85 });
-    add(g, new THREE.BoxGeometry(48, 0.1, 40), std(0x111114, { roughness: 0.9 }), 0, 0.05, -8);
+    const asphalt = std(0x121214, { roughness: 0.85 });
+    add(g, new THREE.BoxGeometry(56, 0.1, 40), asphalt, 0, 0.05, -6);
+    const paint = glow(0xd9d6cc, 0.35);
+    const sodium = 0xffa24a;
 
-    // ── roads ──
-    const roadTex = canvasTex(256, 512, (c, w, h) => {
-      c.fillStyle = '#1b1b1f'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#d8d6cc'; c.fillRect(8, 0, 7, h); c.fillRect(w - 15, 0, 7, h);
-      c.fillStyle = '#e0b43a'; c.fillRect(w / 2 - 6, 0, 4, h); c.fillRect(w / 2 + 2, 0, 4, h);
-      c.fillStyle = 'rgba(216,214,204,0.8)';
-      for (const x of [w * 0.27, w * 0.73]) for (let y = 0; y < h; y += 128) c.fillRect(x - 3, y, 6, 60);
-    }).tex;
-    roadTex.wrapT = THREE.RepeatWrapping;
-    const roadMat = std(0xffffff, { map: roadTex, roughness: 0.7 });
-    const P = (x, y, z) => new THREE.Vector3(x, y, z);
-    const tn = new THREE.Vector3(), sd = new THREE.Vector3(), pt = new THREE.Vector3();
-    function road(points, width) {
-      const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
-      const L = curve.getLength(), segs = Math.max(24, Math.round(L * 1.5));
-      const pos = [], uv = [], index = [];
-      let lastPier = -99;
-      for (let i = 0; i <= segs; i++) {
-        const t = i / segs;
-        curve.getPointAt(t, pt); curve.getTangentAt(t, tn);
-        sd.set(-tn.z, 0, tn.x).normalize();
-        pos.push(pt.x + sd.x * width / 2, pt.y, pt.z + sd.z * width / 2, pt.x - sd.x * width / 2, pt.y, pt.z - sd.z * width / 2);
-        uv.push(0, t * L / 8, 1, t * L / 8);
-        if (i < segs) { const a = i * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-        // elevated: a deck edge and a pier every few metres
-        if (pt.y > 1.2) {
-          if (t * L - lastPier > 6.5) {
-            lastPier = t * L;
-            add(g, new THREE.CylinderGeometry(0.42, 0.5, pt.y - 0.5, 10), concrete, pt.x, (pt.y - 0.5) / 2, pt.z);
-          }
-        }
+    // ── I-80 along the back: a dark band with dashed lanes, a median barrier ──
+    const HWY_Z = -19;
+    add(g, new THREE.BoxGeometry(70, 0.06, 13), std(0x0c0c0d, { roughness: 0.7 }), 0, 0.12, HWY_Z);
+    add(g, new THREE.BoxGeometry(70, 0.5, 0.35), std(0x3a3a3c, { roughness: 0.8 }), 0, 0.37, HWY_Z);
+    for (const z of [HWY_Z - 3.2, HWY_Z + 3.2]) for (let x = -34; x < 34; x += 3) add(g, new THREE.BoxGeometry(1.4, 0.02, 0.1), paint, x, 0.16, z);
+    for (const z of [HWY_Z - 6.2, HWY_Z + 6.2]) add(g, new THREE.BoxGeometry(70, 0.02, 0.12), paint, 0, 0.16, z);
+
+    // traffic: short streaks of light, white heading one way, red the other
+    const SEG = 10, LEN = 9;
+    function streakGeo(color) {
+      const pos = [], col = [], index = [];
+      for (let s = 0; s <= SEG; s++) {
+        const x = -(s / SEG) * LEN, f = Math.pow(1 - s / SEG, 1.7);
+        pos.push(x, 0, -0.22, x, 0, 0.22);
+        col.push(color.r * f, color.g * f, color.b * f, color.r * f, color.g * f, color.b * f);
+        if (s < SEG) { const k = s * 2; index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
       geo.setIndex(index);
-      geo.computeVertexNormals();
-      g.add(new THREE.Mesh(geo, roadMat));
-      // deck slab and parapets for the elevated parts
-      const under = geo.clone();
-      under.translate(0, -0.55, 0);
-      g.add(new THREE.Mesh(under, concrete));
-      for (const s of [-1, 1]) {
-        const wp = [];
-        const wi = [];
-        for (let i = 0; i <= segs; i++) {
-          const t = i / segs;
-          curve.getPointAt(t, pt); curve.getTangentAt(t, tn);
-          sd.set(-tn.z, 0, tn.x).normalize();
-          const x = pt.x + sd.x * s * width / 2, z = pt.z + sd.z * s * width / 2;
-          const hgt = pt.y > 1.2 ? 0.7 : 0.25;
-          wp.push(x, pt.y - 0.55, z, x, pt.y + hgt, z);
-          if (i < segs) { const a = i * 2; wi.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-        }
-        const wg = new THREE.BufferGeometry();
-        wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
-        wg.setIndex(wi);
-        wg.computeVertexNormals();
-        g.add(new THREE.Mesh(wg, concrete));
-      }
-      return { curve, L };
-    }
-    // the Eisenhower, running out through the Post Office toward the track
-    const ike = road([P(0, 0.12, -40), P(0, 0.12, -16), P(0, 0.12, 0), P(0, 0.12, 13)], 9);
-    // the Kennedy/Dan Ryan, up on the deck across it
-    const ryan = road([P(-30, 5.6, 4), P(0, 5.6, 4), P(30, 5.6, 4)], 9);
-    // ramps between them, one flying over the rest
-    const r1 = road([P(2.6, 0.12, -9), P(4, 1.2, -3), P(7.5, 3.8, 0.6), P(12, 5.4, 2.3), P(18, 5.6, 2.2)], 4.2);
-    const r2 = road([P(-18, 5.6, 5.8), P(-11, 5.1, 7), P(-5.5, 3, 9), P(-2.6, 1.1, 10), P(-2.6, 0.12, 13)], 4.2);
-    const r3 = road([P(-2.6, 0.12, -11), P(-4, 2.6, -5), P(-8, 7.2, 0), P(-13.5, 9.2, 5), P(-22, 9.4, 10)], 4.2);
-
-    // ── the Old Post Office, the Eisenhower running straight through it ──
-    {
-      const opo = new THREE.Group();
-      opo.position.set(0, 0, -17);
-      g.add(opo);
-      const lime = new THREE.MeshStandardMaterial({
-        color: 0xb9ae98, roughness: 0.75, emissive: 0xffffff, emissiveMap: officeWindows([2, 1], 0.5, 12), emissiveIntensity: 0.5
-      });
-      const limePlain = std(0xb9ae98, { roughness: 0.75 });
-      // wings either side of the expressway, the bridge block over it, the taller centre behind
-      for (const s of [-1, 1]) add(opo, new THREE.BoxGeometry(17, 13, 10), lime, s * 14, 6.5, 0);
-      add(opo, new THREE.BoxGeometry(11, 6.6, 10), lime, 0, 9.7, 0);
-      add(opo, new THREE.BoxGeometry(16, 8, 7), lime, 0, 17, -1.5);
-      // tunnel: dark mouth, a lit soffit
-      add(opo, new THREE.BoxGeometry(10.8, 0.2, 9.9), std(0x1a1a1c), 0, 6.35, 0);
-      add(opo, new THREE.BoxGeometry(9, 0.06, 0.3), glow(0xfff0d0, 2.2), 0, 6.2, 4.6);
-      add(opo, new THREE.BoxGeometry(9, 0.06, 0.3), glow(0xfff0d0, 2.2), 0, 6.2, -1);
-      // Art Deco piers up the facade, a parapet, and a lit cornice line
-      for (let x = -22; x <= 22; x += 1.6) {
-        if (Math.abs(x) < 5.6) continue;
-        add(opo, new THREE.BoxGeometry(0.32, 12.6, 0.3), limePlain, x, 6.4, 5.1);
-      }
-      for (let x = -4.8; x <= 4.8; x += 1.6) add(opo, new THREE.BoxGeometry(0.32, 6.2, 0.3), limePlain, x, 9.8, 5.1);
-      add(opo, new THREE.BoxGeometry(45, 0.6, 10.6), limePlain, 0, 13.2, 0);
-      add(opo, new THREE.BoxGeometry(45, 0.06, 0.12), glow(0xffe2b0, 1.6), 0, 13.55, 5.32);
-      // the office floor: one band of windows that stays lit
-      const floor = canvasTex(1024, 32, (c, w, h) => {
-        c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
-        for (let x = 0; x < w; x += 16) { c.fillStyle = '#ffd88a'; c.fillRect(x + 3, 6, 10, h - 12); }
-      }).tex;
-      add(opo, new THREE.PlaneGeometry(15.4, 0.7), new THREE.MeshBasicMaterial({ map: floor, color: hdr(0xffffff, 2.2) }), 14, 9.3, 5.06);
-    }
-
-    // ── the Sears Tower behind ──
-    {
-      const towerMat = new THREE.MeshStandardMaterial({
-        color: 0x0b0c10, metalness: 0.5, roughness: 0.35, emissive: 0xffffff, emissiveMap: officeWindows([0.5, 1], 0.6, 14), emissiveIntensity: 0.6
-      });
-      const H = 64, heights = [[0.6, 0.82, 1], [0.6, 1, 0.82], [0.42, 0.6, 0.6]];
-      heights.forEach((row, i) => row.forEach((f, j) => {
-        const h = H * f;
-        add(g, new THREE.BoxGeometry(3.6, h, 3.6), towerMat, -24 + (j - 1) * 3.6, h / 2, -34 + (i - 1) * 3.6);
-        if (f === 1) add(g, new THREE.CylinderGeometry(0.12, 0.16, 11, 6), std(0xdddddd, { metalness: 0.8 }), -24 + (j - 1) * 3.6, h + 5.5, -34 + (i - 1) * 3.6);
-      }));
-    }
-
-    // ── trucks ──
-    const ribs = canvasTex(512, 128, (c, w, h) => {
-      c.fillStyle = '#c9ccd2'; c.fillRect(0, 0, w, h);
-      for (let x = 0; x < w; x += 16) { c.fillStyle = 'rgba(0,0,0,0.16)'; c.fillRect(x, 0, 3, h); c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(x + 4, 0, 2, h); }
-    }).tex;
-    const trailerMat = new THREE.MeshStandardMaterial({ map: ribs, metalness: 0.6, roughness: 0.35 });
-    const cabCols = [0x9a1b1b, 0x1a1a1a, 0x1f3f7a, 0xd8d8d8, 0x245a3a];
-    const headL = glow(0xffffff, 3.5), tailL = glow(0xff1a1a, 2.5);
-    function truck(k) {
-      const tr = new THREE.Group();
-      const b = new THREE.Group();
-      b.scale.setScalar(0.6);
-      tr.add(b);
-      add(b, new THREE.BoxGeometry(2.3, 2.5, 2.4), std(cabCols[k % cabCols.length], { metalness: 0.5, roughness: 0.4 }), 0, 1.45, 4.7);
-      add(b, new THREE.BoxGeometry(2.5, 3, 8.4), trailerMat, 0, 1.9, -0.4);
-      for (const s of [-1, 1]) {
-        add(b, new THREE.BoxGeometry(0.4, 0.2, 0.05), headL, s * 0.85, 0.75, 5.92);
-        add(b, new THREE.BoxGeometry(0.3, 0.2, 0.05), tailL, s * 1.0, 0.75, -4.62);
-      }
-      g.add(tr);
-      return tr;
-    }
-    const plan = [[ike, 2, 2.2], [ike, -2, 2.2], [ryan, 2, 2.2], [ryan, -2, 2.2], [r1, 1, 0], [r2, 1, 0], [r3, 1, 0]];
-    const movers = [];
-    plan.forEach(([rd, count, lane], pi) => {
-      const k = n(Math.abs(count), 1);
-      for (let i = 0; i < k; i++) {
-        movers.push({ tr: truck(movers.length), rd, u: (i + pi * 0.37) / k % 1, dir: Math.sign(count), off: lane * Math.sign(count), v: 9 + Math.random() * 4 });
-      }
-    });
-
-    // ── gantry over the Eisenhower: lane prices ──
-    const LANES = [['CHI', 'DAL'], ['CHI', 'ATL'], ['CHI', 'LAX']];
-    const gsigns = LANES.map(([a, b], k) => ({ a, b, price: 2.05 + k * 0.3, lock: 0, c: canvasTex(512, 300, () => {}) }));
-    function drawSign(sg) {
-      const { ctx: c } = sg.c, w = 512, h = 300;
-      c.fillStyle = sg.lock > 0 ? '#0f7a44' : '#006b3f'; c.fillRect(0, 0, w, h);
-      c.strokeStyle = '#f2f1ec'; c.lineWidth = 8; c.strokeRect(12, 12, w - 24, h - 24);
-      c.fillStyle = '#f2f1ec'; c.textBaseline = 'middle';
-      c.font = `700 62px ${FONT}`;
-      c.fillText(`${sg.a} to ${sg.b}`, 40, 78);
-      c.font = `800 104px ${FONT}`;
-      c.fillText(`$${sg.price.toFixed(2)}`, 40, 178);
-      c.font = `600 40px ${FONT}`;
-      c.fillText('per mile', 340, 190);
-      c.fillStyle = sg.lock > 0 ? '#ffd24a' : 'rgba(242,241,236,0.7)';
-      c.font = `700 40px ${FONT}`;
-      c.fillText(sg.lock > 0 ? 'Load booked' : 'Taking bids', 40, 252);
-      sg.c.tex.needsUpdate = true;
-    }
-    {
-      const gantry = new THREE.Group();
-      gantry.position.set(0, 0, 9.6);
-      g.add(gantry);
-      const steel = std(0x8d9096, { metalness: 0.8, roughness: 0.4 });
-      for (const s of [-1, 1]) add(gantry, new THREE.BoxGeometry(0.4, 7.6, 0.4), steel, s * 6.2, 3.8, 0);
-      add(gantry, new THREE.BoxGeometry(12.8, 0.5, 0.5), steel, 0, 7.4, 0);
-      add(gantry, new THREE.BoxGeometry(12.8, 0.5, 0.5), steel, 0, 5.2, -0.3);
-      gsigns.forEach((sg, k) => {
-        drawSign(sg);
-        add(gantry, new THREE.PlaneGeometry(3.4, 2.0), new THREE.MeshBasicMaterial({ map: sg.c.tex, color: hdr(0xffffff, 1.25) }), (k - 1) * 3.7, 6.3, 0.3);
-      });
-    }
-
-    const arrived = arrival(idx);
-    let tick = 0, nextLock = 3;
-    const look = new THREE.Vector3();
-    updaters.push((t, dt, current) => {
-      movers.forEach(m => {
-        m.u = (m.u + m.dir * m.v * dt / m.rd.L + 1) % 1;
-        m.rd.curve.getPointAt(m.u, pt);
-        m.rd.curve.getTangentAt(m.u, tn);
-        sd.set(-tn.z, 0, tn.x).normalize();
-        m.tr.position.copy(pt).addScaledVector(sd, -m.off);
-        look.copy(m.tr.position).addScaledVector(tn, m.dir);
-        m.tr.lookAt(look);
-      });
-      // every few seconds a carrier takes a load and its price locks; arriving books all three
-      if (arrived(current)) gsigns.forEach((sg, k) => { sg.lock = -k * 0.6; });
-      gsigns.forEach(sg => {
-        if (sg.lock < 0) { sg.lock += dt; if (sg.lock >= 0) sg.lock = 2.6; }
-        else if (sg.lock > 0) { sg.lock -= dt; if (sg.lock <= 0) { sg.lock = 0; sg.price = 1.8 + Math.random() * 1.2; } }
-      });
-      if (t > nextLock) {
-        nextLock = t + 3.5 + Math.random() * 3;
-        const sg = gsigns[(Math.random() * 3) | 0];
-        if (sg.lock === 0) sg.lock = 2.6;
-      }
-      if (t - tick > 0.25) {
-        tick = t;
-        gsigns.forEach(sg => {
-          if (sg.lock === 0 && !REDUCED) sg.price = Math.max(1.4, sg.price + (Math.random() - 0.5) * 0.06);
-          drawSign(sg);
-        });
-      }
-    });
-    stop.piece = g;
-  }
-
-  // ── T6 · Tesla, Palo Alto: a Cybercab fleet depot ────────────────────────
-  // Two-seat robotaxis circulate a loop and pull onto wireless charging pads
-  // when they run low, then rejoin when full. The fleet board shows each car's
-  // charge and when the model expects it back. El Palo Alto stands behind.
-  let teslaAnchor;
-  {
-    const idx = 6, stop = stops[idx];
-    const g = place(stop.u + ALONG, stop.outer, 16, 16);
-    const FONT = '"Archivo", "Inter", system-ui, sans-serif';
-    const dark = std(0x1a1b20, { roughness: 0.45, metalness: 0.6 });
-    const white = std(0xe9eaec, { roughness: 0.28, metalness: 0.15 });
-    add(g, new THREE.BoxGeometry(34, 0.12, 20), std(0x16171c, { roughness: 0.3, metalness: 0.1 }), 0, 0.06, -1.5);
-
-    // ── the loop ──
-    const loop = new THREE.CatmullRomCurve3([
-      [-13, -6.5], [-11, -9], [0, -9.2], [11, -9], [13, -6.5], [13, 3.5], [11, 6], [0, 6.2], [-11, 6], [-13, 3.5]
-    ].map(([x, z]) => new THREE.Vector3(x, 0.14, z)), true, 'centripetal');
-    const LOOP_L = loop.getLength();
-    {
-      const lane = canvasTex(128, 256, (c, w, h) => {
-        c.fillStyle = '#1e1f24'; c.fillRect(0, 0, w, h);
-        c.fillStyle = '#e9eaec'; c.fillRect(6, 0, 5, h); c.fillRect(w - 11, 0, 5, h);
-      }).tex;
-      lane.wrapT = THREE.RepeatWrapping;
-      const pos = [], uv = [], index = [];
-      const p = new THREE.Vector3(), t = new THREE.Vector3(), s = new THREE.Vector3();
-      const SEG = 160;
-      for (let i = 0; i <= SEG; i++) {
-        const u = i / SEG;
-        loop.getPointAt(u % 1, p); loop.getTangentAt(u % 1, t);
-        s.set(-t.z, 0, t.x).normalize();
-        pos.push(p.x + s.x * 1.7, 0.13, p.z + s.z * 1.7, p.x - s.x * 1.7, 0.13, p.z - s.z * 1.7);
-        uv.push(0, u * LOOP_L / 6, 1, u * LOOP_L / 6);
-        if (i < SEG) { const a = i * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      geo.setIndex(index);
-      geo.computeVertexNormals();
-      g.add(new THREE.Mesh(geo, std(0xffffff, { map: lane, roughness: 0.55 })));
-    }
-
-    // ── charging pads under a canopy ──
-    const PADS = [-6, -2, 2, 6].flatMap(x => [[x, -3.6], [x, 1.2]]);
-    const pads = PADS.map(([x, z]) => {
-      const ring = add(g, new THREE.RingGeometry(1.25, 1.36, 4, 1), glow(0x8fe8ff, 1.2, { side: THREE.DoubleSide }), x, 0.15, z);
-      ring.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
-      ring.scale.set(1, 1.7, 1);
-      const field = add(g, new THREE.PlaneGeometry(1.7, 3.6), additive(0x8fe8ff, 1.4, 0), x, 0.16, z);
-      field.rotation.x = -Math.PI / 2;
-      return { x, z, ring, field, cab: null };
-    });
-    {
-      const roof = new THREE.Group();
-      roof.position.set(0, 4.4, -1.2);
-      g.add(roof);
-      add(roof, new THREE.BoxGeometry(17.5, 0.28, 9.6), dark, 0, 0, 0);
-      for (const z of [-2.4, 2.4]) add(roof, new THREE.BoxGeometry(16, 0.05, 0.12), glow(0xffffff, 2.2), 0, -0.17, z);
-      for (const x of [-8.4, 8.4]) for (const z of [-4.4, 4.4]) add(g, new THREE.CylinderGeometry(0.12, 0.12, 4.3, 10), white, x, 2.2, z - 1.2);
-    }
-
-    // ── the cab: a smooth two-seater, wraparound glass, full-width light bars ──
-    const extrude = (pts, depth, bevel) => {
-      const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), {
-        depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 8
-      });
-      geo.translate(0, 0, -depth / 2);
-      geo.rotateY(-Math.PI / 2);   // nose toward +z
       return geo;
-    };
-    const bodyGeo = extrude([[-2.0, 0.3], [-2.06, 0.66], [-1.88, 0.92], [-1.2, 1.0], [1.1, 0.98], [1.82, 0.8], [2.06, 0.56], [2.04, 0.3]], 1.6, 0.12);
-    const glassGeo = extrude([[-1.7, 0.95], [-1.15, 1.14], [-0.35, 1.38], [0.32, 1.38], [1.05, 0.97]], 1.42, 0.1);
-    const paint = std(0xc9b48a, { roughness: 0.2, metalness: 0.75 });
-    const glass = std(0x07090d, { roughness: 0.06, metalness: 0.9 });
-    const tyre = std(0x0e0e10, { roughness: 0.9 });
-    const hub = std(0xb9bcc2, { roughness: 0.3, metalness: 0.8 });
-    const front = glow(0xffffff, 3.2), rear = glow(0xff1a1a, 2.4);
-    function cab() {
-      const c = new THREE.Group();
-      add(c, bodyGeo, paint, 0, 0, 0);
-      add(c, glassGeo, glass, 0, 0, 0);
-      for (const sx of [-0.84, 0.84]) for (const sz of [-1.36, 1.36]) {
-        add(c, new THREE.CylinderGeometry(0.36, 0.36, 0.24, 20), tyre, sx, 0.36, sz).rotation.z = Math.PI / 2;
-        add(c, new THREE.CylinderGeometry(0.27, 0.27, 0.02, 20), hub, sx * 1.15, 0.36, sz).rotation.z = Math.PI / 2;
-      }
-      add(c, new THREE.BoxGeometry(1.6, 0.04, 0.04), front, 0, 0.76, 2.14);
-      add(c, new THREE.BoxGeometry(1.7, 0.05, 0.04), rear, 0, 0.88, -2.13);
-      g.add(c);
-      return c;
     }
-
-    // ── the fleet ──
-    const COUNT = n(11, 7);
-    const DRAIN = 0.035, CHARGE = 0.09;
-    const fleet = Array.from({ length: COUNT }, (_, i) => {
-      const f = { id: `CC-${String(i + 1).padStart(2, '0')}`, c: cab(), mode: 'loop', u: i / COUNT, soc: 0.3 + ((i * 37) % 60) / 100, pad: null, k: 0,
-        a: new THREE.Vector3(), b: new THREE.Vector3(), m: new THREE.Vector3() };
-      return f;
-    });
-    // start with most pads occupied
-    fleet.slice(0, Math.min(6, COUNT - 2)).forEach((f, i) => {
-      f.mode = 'pad'; f.pad = pads[i]; pads[i].cab = f; f.soc = 0.2 + i * 0.1;
-    });
-    const tmp = new THREE.Vector3(), tan = new THREE.Vector3(), lookAt = new THREE.Vector3();
-    const nearestU = (x, z) => {
-      let best = 0, bd = 1e9;
-      for (let k = 0; k < 120; k++) { loop.getPointAt(k / 120, tmp); const d = (tmp.x - x) ** 2 + (tmp.z - z) ** 2; if (d < bd) { bd = d; best = k / 120; } }
-      return best;
-    };
-    const bez = (f, k, out) => out.copy(f.a).multiplyScalar((1 - k) ** 2).addScaledVector(f.m, 2 * (1 - k) * k).addScaledVector(f.b, k * k);
-
-    // ── fleet board: charge per car, and when the model expects it back ──
-    const board = canvasTex(1024, 576, () => {});
-    function drawBoard() {
-      const c = board.ctx, w = 1024, h = 576;
-      c.fillStyle = '#07080b'; c.fillRect(0, 0, w, h);
-      c.font = `700 40px ${FONT}`; c.fillStyle = '#F2F1EC'; c.textBaseline = 'middle';
-      c.fillText('Fleet charge', 40, 50);
-      c.font = `500 26px ${FONT}`; c.fillStyle = 'rgba(242,241,236,0.55)';
-      c.fillText('predicted return to a pad', 620, 52);
-      const rows = fleet.map(f => ({ f, eta: f.mode === 'loop' ? Math.max(0, (f.soc - 0.22) / DRAIN) : -1 }))
-        .sort((a, b) => (a.eta < 0) - (b.eta < 0) || a.eta - b.eta).slice(0, 8);
-      const next = rows.find(r => r.eta >= 0);
-      rows.forEach((r, k) => {
-        const y = 110 + k * 56, f = r.f, isNext = r === next;
-        if (isNext) { c.fillStyle = 'rgba(207,185,145,0.16)'; c.fillRect(24, y - 24, w - 48, 48); }
-        c.font = `700 30px ${FONT}`; c.fillStyle = isNext ? '#CFB991' : '#F2F1EC';
-        c.fillText(f.id, 40, y);
-        c.fillStyle = 'rgba(255,255,255,0.1)'; c.fillRect(190, y - 9, 380, 18);
-        c.fillStyle = f.mode === 'pad' || f.mode === 'in' ? '#8fe8ff' : '#F2F1EC';
-        c.fillRect(190, y - 9, 380 * f.soc, 18);
-        c.font = `600 28px ${FONT}`; c.fillStyle = 'rgba(242,241,236,0.8)';
-        c.fillText(`${Math.round(f.soc * 100)}%`, 590, y);
-        c.fillStyle = isNext ? '#CFB991' : 'rgba(242,241,236,0.7)';
-        c.fillText(r.eta < 0 ? 'charging' : r.eta < 1 ? 'heading in' : `in ${Math.round(r.eta * 2)} min`, 720, y);
-      });
-      board.tex.needsUpdate = true;
-    }
-    {
-      const sign = new THREE.Group();
-      sign.position.set(15, 0, 3.2);
-      sign.rotation.y = -0.4;
-      g.add(sign);
-      for (const s of [-1, 1]) add(sign, new THREE.BoxGeometry(0.22, 4.4, 0.22), dark, s * 4.1, 2.2, 0);
-      add(sign, new THREE.BoxGeometry(8.6, 4.85, 0.28), dark, 0, 4.9, -0.05);
-      add(sign, new THREE.PlaneGeometry(8.4, 4.72), new THREE.MeshBasicMaterial({ map: board.tex, color: hdr(0xffffff, 1.15) }), 0, 4.9, 0.1);
-    }
-    drawBoard();
-
-    // ── El Palo Alto: a tall coast redwood, lit from below ──
-    {
-      const tree = new THREE.Group();
-      tree.position.set(-17, 0, -9);
-      g.add(tree);
-      add(tree, new THREE.CylinderGeometry(0.35, 1.15, 27, 12), std(0x5a2e1e, { roughness: 0.92 }), 0, 13.5, 0);
-      const needles = std(0x18301f, { roughness: 0.9, flatShading: true });
-      const TIERS = n(16, 10);
-      for (let k = 0; k < TIERS; k++) {
-        const f = k / (TIERS - 1);
-        const r = 3.3 * (1 - f) ** 0.8 + 0.35, y = 10 + f * 19;
-        const geo = new THREE.ConeGeometry(r, 2.4 - f * 0.8, 11, 1, true);
-        const pos = geo.attributes.position;
-        for (let v = 0; v < pos.count; v++) {
-          if (pos.getY(v) > 0) continue;
-          const j = 0.75 + 0.5 * Math.abs(Math.sin(v * 12.9898 + k * 78.233));
-          pos.setX(v, pos.getX(v) * j); pos.setZ(v, pos.getZ(v) * j);
-          pos.setY(v, pos.getY(v) - Math.abs(Math.sin(v * 4.1 + k)) * 0.5);
+    const streakMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const whiteGeo = streakGeo(new THREE.Color(0xfff2dc).multiplyScalar(2.4));
+    const redGeo = streakGeo(new THREE.Color(0xff2412).multiplyScalar(2.6));
+    const streams = [];
+    for (const [dir, lanes] of [[1, [HWY_Z + 1.6, HWY_Z + 4.8]], [-1, [HWY_Z - 1.6, HWY_Z - 4.8]]]) {
+      lanes.forEach(z => {
+        for (let i = 0, k = n(4, 2); i < k; i++) {
+          const m = new THREE.Mesh(dir > 0 ? whiteGeo : redGeo, streakMat);
+          m.rotation.y = dir > 0 ? 0 : Math.PI;
+          m.position.set(-36 + Math.random() * 72, 0.6, z);
+          g.add(m);
+          streams.push({ m, dir, v: 16 + Math.random() * 7 });
         }
-        geo.computeVertexNormals();
-        add(tree, geo, needles, Math.sin(k * 2.3) * 0.25, y, Math.cos(k * 1.7) * 0.25).rotation.y = k * 1.3;
+      });
+    }
+
+    // ── the interstate shield by the on-ramp ──
+    {
+      const shield = canvasTex(256, 256, (c, w, h) => {
+        const path = () => {
+          c.beginPath();
+          c.moveTo(18, 30); c.quadraticCurveTo(70, 46, 128, 14); c.quadraticCurveTo(186, 46, 238, 30);
+          c.bezierCurveTo(252, 130, 210, 210, 128, 248); c.bezierCurveTo(46, 210, 4, 130, 18, 30); c.closePath();
+        };
+        path(); c.fillStyle = '#f2f1ec'; c.fill();
+        c.save(); path(); c.clip();
+        c.fillStyle = '#c8102e'; c.fillRect(0, 0, w, 84);
+        c.fillStyle = '#0b3d91'; c.fillRect(0, 92, w, h);
+        c.restore();
+        c.fillStyle = '#f2f1ec'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.font = `700 30px ${FONT}`; c.fillText('INTERSTATE', 128, 60);
+        c.font = `800 118px ${FONT}`; c.fillText('80', 128, 166);
+      }).tex;
+      const post = std(0x6b6e74, { metalness: 0.7, roughness: 0.4 });
+      add(g, new THREE.BoxGeometry(0.14, 4.2, 0.14), post, 22, 2.1, -10.6);
+      add(g, new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: shield, transparent: true, color: hdr(0xffffff, 0.9) }), 22, 4.6, -10.5);
+    }
+
+    // ── the fuel canopy: the brightest thing on the lot ──
+    {
+      const cx = -9, cz = 1;
+      const canopy = new THREE.Group();
+      canopy.position.set(cx, 0, cz);
+      g.add(canopy);
+      add(canopy, new THREE.BoxGeometry(17, 0.9, 9), std(0x1b1b1e, { roughness: 0.5 }), 0, 6, 0);
+      add(canopy, new THREE.BoxGeometry(17.1, 0.5, 9.1), glow(0xf2f1ec, 1.1), 0, 6.15, 0);
+      const under = add(canopy, new THREE.PlaneGeometry(16.4, 8.4), glow(0xfff8ee, 1.6), 0, 5.54, 0);
+      under.rotation.x = Math.PI / 2;
+      const pool = add(canopy, new THREE.PlaneGeometry(22, 13), additive(0xfff2dc, 1, 0.11), 0, 0.13, 0);
+      pool.rotation.x = -Math.PI / 2;
+      const col = std(0x8a8d93, { metalness: 0.6, roughness: 0.35 });
+      for (const x of [-6, 0, 6]) {
+        add(canopy, new THREE.BoxGeometry(0.4, 5.6, 0.4), col, x, 2.8, 0);
+        add(canopy, new THREE.BoxGeometry(3.4, 0.3, 1.2), std(0x6a6c70, { roughness: 0.6 }), x, 0.25, 0);   // island
+        for (const s of [-1, 1]) {
+          add(canopy, new THREE.BoxGeometry(0.9, 1.7, 0.55), std(0xd8d8d6, { roughness: 0.4 }), x + s * 1.1, 1.25, 0);
+          add(canopy, new THREE.PlaneGeometry(0.5, 0.32), glow(0x7dffb0, 1.4), x + s * 1.1, 1.65, s * 0.28 + (s > 0 ? 0.01 : -0.01)).rotation.y = s > 0 ? 0 : Math.PI;
+        }
       }
-      for (let k = 0; k < 3; k++) {
-        const a = (k / 3) * Math.PI * 2;
-        add(tree, new THREE.BoxGeometry(0.5, 0.1, 0.3), glow(0xfff1d6, 2.4), Math.cos(a) * 2.2, 0.15, Math.sin(a) * 2.2).rotation.y = -a;
+      // two rigs at the pumps
+      canopy.userData.slots = [[-3, 2.5], [3, -2.5]];
+    }
+
+    // ── the diner: low, warm windows ──
+    {
+      const d = new THREE.Group();
+      d.position.set(-21, 0, -6);
+      d.rotation.y = 0.35;
+      g.add(d);
+      add(d, new THREE.BoxGeometry(11, 3.6, 6), std(0x2a2522, { roughness: 0.8 }), 0, 1.8, 0);
+      add(d, new THREE.BoxGeometry(11.4, 0.35, 6.4), std(0x6e1414, { roughness: 0.5 }), 0, 3.7, 0);
+      add(d, new THREE.PlaneGeometry(9.4, 1.3), glow(0xffc47a, 1.5), 0, 1.75, 3.01);
+      for (let x = -4.2; x <= 4.2; x += 1.4) add(d, new THREE.BoxGeometry(0.1, 1.35, 0.06), std(0x2a2522), x, 1.75, 3.03);
+      const pool = add(d, new THREE.PlaneGeometry(12, 4), additive(0xffb060, 1, 0.04), 0, 0.12, 5);
+      pool.rotation.x = -Math.PI / 2;
+    }
+
+    // ── a rig, lit the way rigs are at night ──
+    const amber = glow(0xffa21a, 3.2), redL = glow(0xff1a1a, 2.8), headL = glow(0xfff6e6, 3.6);
+    const trailerMats = [0xc9c9c6, 0x9ea3a8, 0xb8b2a6].map(c => std(c, { roughness: 0.55, metalness: 0.2 }));
+    const cabMats = [0x7a1414, 0x1d1d20, 0x1c3566, 0xd6d3cc, 0x2f4a2a].map(c => std(c, { metalness: 0.55, roughness: 0.32 }));
+    const tyre = std(0x0c0c0c, { roughness: 0.8 });
+    function rig(i, lit = false) {
+      const r = new THREE.Group(), b = new THREE.Group();
+      b.scale.setScalar(0.6);
+      r.add(b);
+      add(b, new THREE.BoxGeometry(2.6, 3.2, 10.5), trailerMats[i % 3], 0, 2.4, -1);
+      add(b, new THREE.BoxGeometry(2.4, 2.4, 2.4), cabMats[i % 5], 0, 1.75, 5.6);
+      add(b, new THREE.BoxGeometry(2.4, 1.2, 1.4), cabMats[i % 5], 0, 1.05, 7.2);
+      add(b, new THREE.PlaneGeometry(2.1, 0.9), std(0x0a0b0d, { metalness: 0.9, roughness: 0.1 }), 0, 2.35, 6.81);
+      for (const z of [-5.2, -3.8, 4.4, 7.2]) for (const s of [-1, 1]) {
+        const w = add(b, new THREE.CylinderGeometry(0.55, 0.55, 0.5, 14), tyre, s * 1.1, 0.55, z);
+        w.rotation.z = Math.PI / 2;
       }
+      // marker lights: along the top edges, a row of five on the cab roof
+      for (let k = 0; k < 6; k++) for (const s of [-1, 1]) add(b, new THREE.BoxGeometry(0.08, 0.14, 0.22), amber, s * 1.33, 3.95, -5.8 + k * 1.9);
+      for (let k = -2; k <= 2; k++) add(b, new THREE.BoxGeometry(0.14, 0.1, 0.1), amber, k * 0.32, 3.02, 6.75);
+      for (const s of [-1, 1]) {
+        add(b, new THREE.BoxGeometry(0.34, 0.2, 0.05), redL, s * 1.0, 1.0, -6.27);
+        add(b, new THREE.BoxGeometry(0.12, 0.14, 0.05), redL, s * 1.2, 3.85, -6.27);
+      }
+      const heads = [-1, 1].map(s => add(b, new THREE.BoxGeometry(0.4, 0.2, 0.05), lit ? headL : std(0x2a2a2a), s * 0.85, 1.25, 7.92));
+      g.add(r);
+      return { r, heads };
+    }
+
+    // the lot: two rows of angled bays, one rig per bay
+    const bays = [];
+    for (let row = 0; row < 2; row++) for (let k = 0; k < 6; k++) {
+      const x = 2 + k * 3.2, z = row ? -10.5 : -3.6;
+      for (const s of [-1, 1]) add(g, new THREE.BoxGeometry(0.09, 0.02, 7.6), paint, x + s * 1.6, 0.11, z).rotation.y = 0.5;
+      bays.push({ x, z, yaw: 0.5 + (row ? Math.PI : 0) });
+    }
+    const parked = [];
+    bays.forEach((b, i) => {
+      if (i === 4 || i === 9) return;        // a couple of empty bays read as a real lot
+      const t = rig(i);
+      t.r.position.set(b.x, 0.1, b.z);
+      t.r.rotation.y = b.yaw;
+      parked.push(t);
+    });
+    // two at the pumps
+    [[-12, 3.5, -Math.PI / 2], [-6, -1.5, Math.PI / 2]].forEach(([x, z, yaw], i) => {
+      const t = rig(i + 7, true);
+      t.r.position.set(x, 0.1, z); t.r.rotation.y = yaw;
+    });
+
+    // sodium lamps over the lot
+    {
+      const pole = std(0x4a4c50, { metalness: 0.6, roughness: 0.5 });
+      for (const [x, z] of [[1, -7], [11, -7], [20, -7], [-16, 7], [16, 3]]) {
+        add(g, new THREE.CylinderGeometry(0.1, 0.14, 9, 8), pole, x, 4.5, z);
+        add(g, new THREE.BoxGeometry(0.9, 0.2, 0.5), glow(sodium, 3.4), x, 9, z);
+        const p = add(g, new THREE.CircleGeometry(5, 28), additive(sodium, 1, 0.025), x, 0.12, z);
+        p.rotation.x = -Math.PI / 2;
+      }
+    }
+
+    // ── the roadside sign: diesel on top, lane rates below ──
+    const LANES = [['Chicago', 'Dallas', 2.1], ['Chicago', 'Atlanta', 2.35], ['Chicago', 'Los Angeles', 2.65]];
+    const rates = LANES.map(([a, b, p]) => ({ a, b, p, lock: 0 }));
+    const signC = canvasTex(640, 820, () => {});
+    function drawSign() {
+      const c = signC.ctx, w = 640, h = 820;
+      c.fillStyle = '#f2f1ec'; c.fillRect(0, 0, w, 250);
+      c.fillStyle = '#1a1a1a'; c.textBaseline = 'middle';
+      c.font = `700 56px ${FONT}`; c.fillText('Diesel', 40, 80);
+      c.fillStyle = '#c8102e'; c.font = `800 128px ${FONT}`; c.fillText('$3.89', 40, 180);
+      c.fillStyle = '#121212'; c.fillRect(0, 250, w, h - 250);
+      c.fillStyle = '#cfb991'; c.font = `600 40px ${FONT}`; c.fillText('Loads out of Chicago, per mile', 40, 305);
+      rates.forEach((r, k) => {
+        const y = 400 + k * 140, booked = r.lock > 0;
+        if (booked) { c.fillStyle = '#cfb991'; c.fillRect(24, y - 58, w - 48, 120); }
+        c.fillStyle = booked ? '#0a0a0a' : '#f2f1ec';
+        c.font = `700 52px ${FONT}`; c.fillText(r.b, 40, y - 12);
+        c.font = `500 32px ${FONT}`; c.fillStyle = booked ? '#0a0a0a' : 'rgba(242,241,236,0.6)';
+        c.fillText(booked ? 'Booked' : 'Taking bids', 40, y + 34);
+        c.font = `800 72px ${FONT}`; c.fillStyle = booked ? '#0a0a0a' : '#ffb020';
+        c.textAlign = 'right'; c.fillText(`$${r.p.toFixed(2)}`, w - 40, y);
+        c.textAlign = 'left';
+      });
+      signC.tex.needsUpdate = true;
+    }
+    drawSign();
+    {
+      const s = new THREE.Group();
+      s.position.set(5, 0, 9);
+      s.rotation.y = -0.15;
+      s.scale.setScalar(1.2);
+      g.add(s);
+      const steel = std(0x55585e, { metalness: 0.7, roughness: 0.4 });
+      for (const x of [-1.6, 1.6]) add(s, new THREE.BoxGeometry(0.35, 5.4, 0.35), steel, x, 2.7, -0.2);
+      add(s, new THREE.BoxGeometry(5.4, 7, 0.4), std(0x111111, { roughness: 0.6 }), 0, 8.6, -0.2);
+      add(s, new THREE.PlaneGeometry(5, 6.4), new THREE.MeshBasicMaterial({ map: signC.tex, color: hdr(0xffffff, 1.1) }), 0, 8.6, 0.01);
+    }
+
+    // ── the rig that leaves: lights up, pulls out of its bay and onto I-80 ──
+    const leaver = rig(11, true);
+    const exitPath = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(18, 0.1, -3.6), new THREE.Vector3(21, 0.1, -1), new THREE.Vector3(26, 0.1, -6),
+      new THREE.Vector3(27, 0.1, -13), new THREE.Vector3(22, 0.1, HWY_Z + 3.2), new THREE.Vector3(8, 0.1, HWY_Z + 3.2),
+      new THREE.Vector3(-40, 0.1, HWY_Z + 3.2)
+    ], false, 'centripetal');
+    const EXIT_L = exitPath.getLength();
+    let leaveT = -1, nextLeave = 9;
+    const lp = new THREE.Vector3(), lt = new THREE.Vector3();
+    function park() { leaver.r.position.set(18, 0.1, -3.6); leaver.r.rotation.y = 0.5; leaver.r.visible = true; leaveT = -1; }
+    park();
+    function book() {
+      if (leaveT >= 0) return;
+      const r = rates[(Math.random() * 3) | 0];
+      r.lock = 3.5;
+      leaveT = 0;
     }
 
     const arrived = arrival(idx);
     let tick = 0;
     updaters.push((t, dt, current) => {
-      if (arrived(current)) {
-        // arriving: the two lowest cars on the loop are called in at once
-        fleet.filter(f => f.mode === 'loop').sort((a, b) => a.soc - b.soc).slice(0, 2).forEach(f => { f.soc = Math.min(f.soc, 0.2); });
+      for (const s of streams) {
+        s.m.position.x += s.dir * s.v * dt;
+        if (s.m.position.x > 36) s.m.position.x -= 72 + Math.random() * 6;
+        if (s.m.position.x < -36) s.m.position.x += 72 + Math.random() * 6;
       }
-      fleet.forEach(f => {
-        if (f.mode === 'loop') {
-          f.u = (f.u + 5.5 * dt / LOOP_L) % 1;
-          f.soc = Math.max(0.05, f.soc - DRAIN * dt);
-          loop.getPointAt(f.u, tmp); loop.getTangentAt(f.u, tan);
-          f.c.position.copy(tmp);
-          f.c.lookAt(lookAt.copy(tmp).add(tan));
-          if (f.soc < 0.22) {
-            const free = pads.filter(p => !p.cab).sort((a, b) => ((a.x - tmp.x) ** 2 + (a.z - tmp.z) ** 2) - ((b.x - tmp.x) ** 2 + (b.z - tmp.z) ** 2))[0];
-            if (free) {
-              free.cab = f; f.pad = free; f.mode = 'in'; f.k = 0;
-              f.a.copy(tmp); f.b.set(free.x, 0.14, free.z); f.m.set(free.x, 0.14, free.z - 4.5);
-            }
-          }
-        } else if (f.mode === 'in' || f.mode === 'out') {
-          f.k = Math.min(1, f.k + dt / 2.6);
-          const k = f.k * f.k * (3 - 2 * f.k);
-          bez(f, k, tmp);
-          bez(f, Math.min(1, k + 0.02), lookAt);
-          if (lookAt.distanceToSquared(tmp) > 1e-6) f.c.lookAt(lookAt);
-          f.c.position.copy(tmp);
-          if (f.k >= 1) {
-            if (f.mode === 'in') f.mode = 'pad';
-            else { f.mode = 'loop'; f.u = nearestU(f.b.x, f.b.z); f.pad.cab = null; f.pad = null; }
-          }
-        } else {
-          f.soc = Math.min(1, f.soc + CHARGE * dt);
-          f.c.position.set(f.pad.x, 0.14, f.pad.z);
-          f.c.rotation.set(0, 0, 0);
-          if (f.soc >= 0.96) {
-            f.mode = 'out'; f.k = 0;
-            const u = nearestU(f.pad.x, f.pad.z + 6);
-            f.a.set(f.pad.x, 0.14, f.pad.z); loop.getPointAt(u, f.b); f.m.set(f.pad.x, 0.14, f.pad.z + 4);
-          }
+      if (arrived(current)) book();
+      if (t > nextLeave) { nextLeave = t + 14 + Math.random() * 8; book(); }
+      if (leaveT >= 0) {
+        leaveT += dt;
+        const d = Math.max(0, leaveT - 0.8) * Math.min(12, 2 + leaveT * 2.2);
+        if (d >= EXIT_L) { leaver.r.visible = false; if (leaveT > 12) park(); }
+        else {
+          const u = d / EXIT_L;
+          exitPath.getPointAt(u, lp); exitPath.getTangentAt(u, lt);
+          leaver.r.position.copy(lp);
+          leaver.r.rotation.y = Math.atan2(lt.x, lt.z);
         }
-      });
-      pads.forEach(p => {
-        const on = p.cab && p.cab.mode === 'pad';
-        p.field.material.opacity += ((on ? 0.22 + 0.08 * Math.sin(t * 4 + p.x) : 0) - p.field.material.opacity) * Math.min(1, dt * 4);
-        p.ring.material.color.setHex(0x8fe8ff).multiplyScalar(on ? 2.4 : 0.8);
-      });
-      if (t - tick > (current === idx ? 0.25 : 1)) { tick = t; drawBoard(); }
+      }
+      rates.forEach(r => { if (r.lock > 0) { r.lock -= dt; if (r.lock <= 0) { r.lock = 0; r.p = 1.8 + Math.random() * 1.1; } } });
+      if (t - tick > 0.4) {
+        tick = t;
+        rates.forEach(r => { if (r.lock === 0 && !REDUCED) r.p = Math.max(1.4, r.p + (Math.random() - 0.52) * 0.04); });
+        drawSign();
+      }
     });
-    teslaAnchor = new THREE.Object3D();
-    teslaAnchor.position.set(0, 6, -1);
-    g.add(teslaAnchor);
     stop.piece = g;
   }
 
-  // ── Remote link: Algoverse → Palo Alto, packets arcing over the circuit ────
+  // ── T6 · Tesla, Palo Alto: a Cybercab charging plaza ─────────────────────
+  // One ring of white light floats over a round plaza. Cabs circle the outer
+  // road; when the model calls one in (its roof strip turns gold) it peels off
+  // onto a wireless bay under the ring, charges, and rejoins. The pillar by
+  // each bay fills with that cab's charge.
   {
-    scene.updateMatrixWorld(true);
-    const a = netAnchor.getWorldPosition(new THREE.Vector3());
-    const b = teslaAnchor.getWorldPosition(new THREE.Vector3());
-    const mid = a.clone().add(b).multiplyScalar(0.5).add(new THREE.Vector3(0, 70, 0));
-    const arc = new THREE.QuadraticBezierCurve3(a, mid, b);
-    scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(arc.getPoints(120)), new THREE.LineBasicMaterial({
-      color: hdr(CYAN, 0.8), transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false
-    })));
-    const K = n(28, 14);
-    const kPos = new Float32Array(K * 3);
-    const kGeo = new THREE.BufferGeometry();
-    kGeo.setAttribute('position', new THREE.BufferAttribute(kPos, 3));
-    const packets = new THREE.Points(kGeo, new THREE.PointsMaterial({
-      color: hdr(CYAN, 2.6), size: 0.9, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
-    }));
-    packets.frustumCulled = false;
-    scene.add(packets);
-    const kTmp = new THREE.Vector3();
-    updaters.push(t => {
-      for (let i = 0; i < K; i++) {
-        const p = arc.getPoint((t * 0.06 + i / K) % 1, kTmp);
-        kPos[i * 3] = p.x; kPos[i * 3 + 1] = p.y; kPos[i * 3 + 2] = p.z;
+    const idx = 6, stop = stops[idx];
+    const g = place(stop.u + ALONG, stop.outer, 17, 15);
+    const R_ROAD = 12.4, R_BAY = 8, R_POST = 6.3, BAYS = 8;
+    const TAU = Math.PI * 2;
+
+    // ── the plaza: polished dark stone, ring road around it ──
+    const disc = add(g, new THREE.CircleGeometry(R_ROAD - 1.3, 72), std(0x111216, { roughness: 0.18, metalness: 0.35 }), 0, 0.08, 0);
+    disc.rotation.x = -Math.PI / 2;
+    const road = add(g, new THREE.RingGeometry(R_ROAD - 1.3, R_ROAD + 1.3, 96), std(0x0a0a0c, { roughness: 0.6 }), 0, 0.07, 0);
+    road.rotation.x = -Math.PI / 2;
+    for (const [r, c, k] of [[R_ROAD - 1.25, 0xe31937, 1.6], [R_ROAD + 1.25, 0xe31937, 1.6], [R_BAY - 1.15, 0xffffff, 0.35], [R_BAY + 1.15, 0xffffff, 0.35]]) {
+      const m = add(g, new THREE.RingGeometry(r - 0.04, r + 0.04, 128), glow(c, k), 0, 0.1, 0);
+      m.rotation.x = -Math.PI / 2;
+    }
+
+    // ── the halo, the memorable thing: a ring of light over the bays ──
+    const halo = new THREE.Group();
+    halo.position.y = 5;
+    g.add(halo);
+    add(halo, new THREE.TorusGeometry(R_BAY, 0.11, 10, 160), glow(0xffffff, 2.3)).rotation.x = Math.PI / 2;
+    add(halo, new THREE.TorusGeometry(R_BAY, 0.5, 8, 120), additive(0xffffff, 1, 0.03)).rotation.x = Math.PI / 2;
+    const steel = std(0x3a3c42, { metalness: 0.8, roughness: 0.35 });
+    for (let k = 0; k < 3; k++) {          // three slim masts hold it, leaning in
+      const a = k * TAU / 3 + 0.5;
+      const base = new THREE.Vector3(Math.cos(a) * (R_BAY + 2.2), 0, Math.sin(a) * (R_BAY + 2.2));
+      const top = new THREE.Vector3(Math.cos(a) * R_BAY, 5, Math.sin(a) * R_BAY);
+      const mast = add(g, new THREE.CylinderGeometry(0.06, 0.12, base.distanceTo(top), 8), steel);
+      mast.position.lerpVectors(base, top, 0.5);
+      mast.lookAt(top);
+      mast.rotateX(Math.PI / 2);
+    }
+    const light = new THREE.PointLight(0xfff4f0, 70, 26, 1.6);
+    light.position.set(0, 5.4, 0);
+    g.add(light);
+
+    // ── bays: a pad on the floor and a pillar that fills with charge ──
+    const padRing = glow(0xe31937, 2);
+    const bays = [];
+    for (let k = 0; k < BAYS; k++) {
+      const a = (k + 0.5) * TAU / BAYS;
+      const pad = new THREE.Group();
+      pad.position.set(Math.cos(a) * R_BAY, 0.11, Math.sin(a) * R_BAY);
+      pad.rotation.y = -a;
+      g.add(pad);
+      const outline = add(pad, new THREE.RingGeometry(0.95, 1.02, 48), padRing);
+      outline.rotation.x = -Math.PI / 2; outline.scale.set(1, 1.9, 1);
+      const field = add(pad, new THREE.CircleGeometry(0.95, 40), additive(0xe31937, 1.6, 0));
+      field.rotation.x = -Math.PI / 2; field.scale.set(1, 1.9, 1);
+      const post = new THREE.Group();
+      post.position.set(Math.cos(a) * R_POST, 0, Math.sin(a) * R_POST);
+      g.add(post);
+      add(post, new THREE.BoxGeometry(0.22, 2.6, 0.22), std(0x1a1b1f, { roughness: 0.3, metalness: 0.6 }), 0, 1.3, 0);
+      const fillMat = glow(0xe31937, 2.6);
+      const fill = add(post, new THREE.BoxGeometry(0.24, 2.4, 0.24), fillMat, 0, 0.1, 0);
+      fill.geometry.translate(0, 1.2, 0);
+      bays.push({ a, pos: pad.position, field, fill, fillMat, cab: null });
+    }
+
+    // ── the cab: a smooth two-seat pod, light bars front and back ──
+    const paint = std(0xc9b48a, { metalness: 0.55, roughness: 0.28 });
+    const glass = std(0x07080a, { metalness: 0.9, roughness: 0.08 });
+    const tyre = std(0x0d0d0e, { roughness: 0.8 });
+    const headM = glow(0xffffff, 3.2), tailM = glow(0xff1e1e, 2.6);
+    const roofIdle = glow(0xffffff, 0.6), roofCalled = glow(0xffc24a, 3.4);
+    const bodyGeo = new THREE.CapsuleGeometry(0.78, 2.1, 8, 20);
+    bodyGeo.rotateX(Math.PI / 2);
+    bodyGeo.scale(1, 0.52, 1);
+    const canopyGeo = new THREE.SphereGeometry(1, 24, 14, 0, TAU, 0, Math.PI / 2);
+    canopyGeo.scale(0.66, 0.5, 1.15);
+    function cab() {
+      const c = new THREE.Group();
+      add(c, bodyGeo, paint, 0, 0.62, 0);
+      add(c, canopyGeo, glass, 0, 0.8, -0.25);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const w = add(c, new THREE.CylinderGeometry(0.34, 0.34, 0.22, 18), tyre, sx * 0.72, 0.34, sz * 1.12);
+        w.rotation.z = Math.PI / 2;
       }
-      kGeo.attributes.position.needsUpdate = true;
+      add(c, new THREE.BoxGeometry(1.2, 0.05, 0.05), headM, 0, 0.72, 1.82);
+      add(c, new THREE.BoxGeometry(1.2, 0.05, 0.05), tailM, 0, 0.74, -1.82);
+      const roof = add(c, new THREE.BoxGeometry(0.05, 0.03, 1.4), roofIdle, 0, 1.31, -0.25);
+      c.scale.setScalar(0.92);
+      g.add(c);
+      return { g: c, roof };
+    }
+
+    // ── the fleet ──
+    const N = n(11, 7);
+    const DRAIN = 0.03, CHARGE = 0.11, LOW = 0.28, V = 4.2;
+    const A_IN = 0.42, A_OUT = 0.42;
+    const ringP = (a, r, out) => out.set(Math.cos(a) * r, 0.1, Math.sin(a) * r);
+    const fleet = [];
+    for (let i = 0; i < N; i++) {
+      const f = { ...cab(), soc: 0.3 + Math.random() * 0.6, mode: 'ring', a: (i / N) * TAU, s: 0, bay: null,
+                  p0: new THREE.Vector3(), p1: new THREE.Vector3(), p2: new THREE.Vector3(), yaw: 0, called: false };
+      if (i < Math.min(5, BAYS)) {
+        const b = bays[i * 2 % BAYS];
+        f.mode = 'pad'; f.bay = b; b.cab = f; f.soc = 0.2 + Math.random() * 0.5;
+        f.g.position.copy(b.pos); f.yaw = -b.a - Math.PI;   // parked tangentially, facing direction of travel
+      }
+      fleet.push(f);
+    }
+    const tmp = new THREE.Vector3(), vel = new THREE.Vector3();
+    function bez(f, s, out) {
+      const u = 1 - s;
+      return out.set(0, 0, 0).addScaledVector(f.p0, u * u).addScaledVector(f.p1, 2 * u * s).addScaledVector(f.p2, s * s);
+    }
+    function callIn(f) {
+      const free = bays.filter(b => !b.cab);
+      if (!free.length || f.mode !== 'ring') return false;
+      // the first free bay ahead of it
+      free.sort((x, y) => ((x.a - f.a - A_IN) % TAU + TAU) % TAU - ((y.a - f.a - A_IN) % TAU + TAU) % TAU);
+      f.bay = free[0]; f.bay.cab = f; f.called = true; f.roof.material = roofCalled;
+      return true;
+    }
+
+    const arrived = arrival(idx);
+    updaters.push((t, dt, current) => {
+      if (arrived(current)) {
+        fleet.filter(f => f.mode === 'ring' && !f.called).sort((x, y) => x.soc - y.soc).slice(0, 2).forEach(f => { f.soc = Math.min(f.soc, LOW - 0.01); callIn(f); });
+      }
+      for (const f of fleet) {
+        const pos = f.g.position;
+        tmp.copy(pos);
+        if (f.mode === 'ring') {
+          f.a = (f.a + V * dt / R_ROAD) % TAU;
+          f.soc = Math.max(0.05, f.soc - DRAIN * dt);
+          if (!f.called && f.soc < LOW) callIn(f);
+          ringP(f.a, R_ROAD, pos);
+          if (f.called) {
+            const da = ((f.bay.a - A_IN - f.a) % TAU + TAU) % TAU;
+            if (da < 0.05) {
+              f.mode = 'in'; f.s = 0;
+              f.p0.copy(pos); ringP(f.bay.a - A_IN * 0.45, R_BAY + 0.4, f.p1); f.p2.copy(f.bay.pos);
+            }
+          }
+        } else if (f.mode === 'in' || f.mode === 'out') {
+          f.s = Math.min(1, f.s + dt * V / (R_ROAD - R_BAY + 3.2));
+          const e = f.s * f.s * (3 - 2 * f.s);
+          bez(f, f.mode === 'in' ? e : e, pos);
+          if (f.s >= 1) {
+            if (f.mode === 'in') { f.mode = 'pad'; f.called = false; f.roof.material = roofIdle; }
+            else { f.mode = 'ring'; f.a = f.bay.a + A_OUT; f.bay.cab = null; f.bay = null; }
+          }
+        } else if (f.mode === 'pad') {
+          f.soc = Math.min(1, f.soc + CHARGE * dt);
+          if (f.soc >= 1) {
+            f.mode = 'out'; f.s = 0;
+            f.p0.copy(f.bay.pos); ringP(f.bay.a + A_OUT * 0.55, R_BAY + 0.4, f.p1); ringP(f.bay.a + A_OUT, R_ROAD, f.p2);
+          }
+        }
+        vel.subVectors(pos, tmp);
+        if (vel.lengthSq() > 1e-7) {
+          const target = Math.atan2(vel.x, vel.z);
+          let d = target - f.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+          f.yaw += d * Math.min(1, dt * 7);
+        }
+        f.g.rotation.y = f.yaw;
+      }
+      for (const b of bays) {
+        const c = b.cab && b.cab.mode === 'pad' ? b.cab : null;
+        const soc = c ? c.soc : 0;
+        b.fill.scale.y = Math.max(0.02, soc);
+        b.fillMat.color.setHex(soc >= 0.98 ? 0xffc24a : 0xe31937).multiplyScalar(c ? 2.6 : 0.3);
+        b.field.material.opacity = c ? 0.22 + (REDUCED ? 0 : Math.sin(t * 3 + b.a * 2) * 0.08) : 0;
+      }
     });
+
+    stop.piece = g;
   }
 
   return (time, dt, current) => updaters.forEach(fn => fn(time, dt, current));

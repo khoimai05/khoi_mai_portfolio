@@ -14,11 +14,19 @@ import { buildScenes } from './journey-scenes.js';
 import { buildTrack } from './journey-track.js';
 import { buildCar } from './journey-car.js';
 
+// Loader: the circuit outline fills as the page gets ready
+const loaderEl = document.getElementById('circuit-loading');
+function setLoad(p, step) {
+  loaderEl.style.setProperty('--p', p);
+  if (step) document.getElementById('loader-step').textContent = step;
+}
+setLoad(0.18, 'Laying the track');
+
 // ─── Data ────────────────────────────────────────────────────────────────────
-// apex: index into TRACK_POINTS where the corner sits. Start/finish is point 0.
+// apex: index into TRACK_POINTS where the corner sits. The start is point 0.
 const STOPS = [
   {
-    num: 'S/F', code: 'PUR', short: 'Purdue', year: '', apex: 0, sector: 0,
+    num: 'S', code: 'PUR', short: 'Purdue', year: '', apex: 0, sector: 0,
     company: 'Purdue', role: 'CS & Data Science', meta: 'West Lafayette, IN',
     note: 'Lights out. Every lap starts here.', img: './assets/images/uni.jpg',
     cam: { dist: 19, up: 5.5, toward: 0.5, lookUp: 9 },   // the tower is tall: stand back
@@ -55,17 +63,19 @@ const STOPS = [
   },
   {
     num: 'T5', code: 'UBR', short: 'Uber Freight', year: '2026', apex: 10, sector: 3,
+    cam: { dist: 15, up: 12, toward: 0.8, lookUp: 0 },   // look down on the interchange, the Post Office in frame
     company: 'Uber Freight', about: 'Carrier Pricing', role: 'Applied Science Intern', meta: 'Sep 2026 – Dec 2026 · Chicago, IL',
     note: 'carrier pricing and optimization for the brokerage marketplace',
     img: './assets/images/uber chicago.jpg',
-    scene: 'the Jane Byrne Interchange, with the Old Post Office behind it where the office was: trucks on every ramp, lane prices locking in'
+    scene: 'a truck stop on I-80 west of Chicago: rigs parked under amber marker lights, the sign posting lane rates per mile, and a rig pulling out when a load books'
   },
   {
     num: 'T6', code: 'TSL', short: 'Tesla', year: '2027', apex: 12, sector: 3,
+    cam: { dist: 10, up: 11, toward: 0.85, lookUp: -2 },   // close on the plaza, under the halo
     company: 'Tesla', role: 'MLE Intern', meta: 'Jan 2027 · Palo Alto, CA',
     note: 'charging data modeling team',
     img: './assets/images/tesla.avif',
-    scene: 'a Cybercab depot: the fleet circulates and pulls onto wireless pads when the model says it will run low'
+    scene: 'a Cybercab charging plaza: cabs circle under a ring of light and peel off onto wireless bays when the model calls them in'
   }
 ];
 const TURNS = STOPS.length - 1;
@@ -436,7 +446,7 @@ function boardTexture(stop) {
 
   ctx.font = '500 32px "Fira Code", monospace';
   ctx.fillStyle = stop.upcoming ? 'rgba(207, 185, 145, 0.7)' : gold;
-  ctx.fillText(stop.upcoming ? `${stop.year} · next` : (stop.year || 'start / finish'), 264, 168);
+  ctx.fillText(stop.upcoming ? (stop.tag || 'next') : (stop.year || 'start'), 264, 168);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -446,7 +456,7 @@ function boardTexture(stop) {
 
 try {
   await Promise.race([
-    Promise.all([document.fonts.load('700 80px "Fira Code"'), document.fonts.load('500 32px "Fira Code"')]),
+    Promise.all([document.fonts.load('700 80px "Fira Code"'), document.fonts.load('500 32px "Fira Code"'), document.fonts.load('800 76px "Archivo"')]),
     new Promise(r => setTimeout(r, 1500))
   ]);
 } catch { /* fall back to the default monospace */ }
@@ -552,6 +562,7 @@ ground.position.y = GROUND_Y - 0.02;
 ground.receiveShadow = !MOBILE;
 scene.add(ground);
 
+setLoad(0.38, 'Building the corners');
 const updateScenes = buildScenes({
   scene, stops: STOPS, curve, at, hdr, GROUND_Y, RUNOFF, renderer, MOBILE, REDUCED
 });
@@ -750,7 +761,7 @@ const towerBtns = STOPS.map((stop, i) => {
   if (stop.upcoming) btn.classList.add('is-upcoming');
   btn.style.setProperty('--sector', cssHex(SECTOR_COLORS[stop.sector]));
   btn.innerHTML = `<span class="tt-pos">${i === 0 ? '·' : i}</span><span class="tt-bar"></span>` +
-    `<span class="tt-code">${stop.code}</span><span class="tt-year">${stop.year || 'S/F'}</span>`;
+    `<span class="tt-code">${stop.code}</span><span class="tt-year">${stop.year || (i === 0 ? 'Start' : '')}</span>`;
   btn.setAttribute('aria-label', `${stop.num} ${stop.company}`);
   btn.addEventListener('click', () => { userActed(); goTo(i, 0); });
   li.appendChild(btn);
@@ -766,9 +777,9 @@ function showStop(i, instant) {
   towerBtns.forEach((b, j) => b.setAttribute('aria-current', j === i ? 'true' : 'false'));
 
   const fill = () => {
-    // the flag carries the corner number in its sector's colour; start/finish flies gold
-    els.num.textContent = i === 0 ? 'S/F' : String(i);
-    els.num.setAttribute('aria-label', i === 0 ? 'Start and finish' : `Turn ${i} of ${TURNS}, sector ${stop.sector}`);
+    // the flag carries the corner number in its sector's colour; the start flies gold
+    els.num.textContent = i === 0 ? 'S' : String(i);
+    els.num.setAttribute('aria-label', i === 0 ? 'Start' : `Turn ${i} of ${TURNS}, sector ${stop.sector}`);
     panel.style.setProperty('--sector', stop.sector ? cssHex(SECTOR_COLORS[stop.sector]) : '#CFB991');
     panel.classList.toggle('is-start', i === 0);
     els.company.textContent = stop.company;
@@ -781,14 +792,16 @@ function showStop(i, instant) {
       about.textContent = stop.about;
       lines.push(about);
     }
-    const when = document.createElement('span');
-    when.className = 'corner-when';
-    stop.meta.split(' · ').forEach(part => {
-      const span = document.createElement('span');
-      span.textContent = part;
-      when.appendChild(span);
-    });
-    lines.push(when);
+    if (stop.meta) {
+      const when = document.createElement('span');
+      when.className = 'corner-when';
+      stop.meta.split(' · ').forEach(part => {
+        const span = document.createElement('span');
+        span.textContent = part;
+        when.appendChild(span);
+      });
+      lines.push(when);
+    }
     els.meta.replaceChildren(...lines);
     els.note.innerHTML = stop.note;
     els.scene.textContent = stop.scene || '';
@@ -1167,7 +1180,6 @@ function frame(now) {
 
 showStop(0, true);
 hint.textContent = '';
-const loadBar = document.querySelector('#circuit-loading i');
 // Compile every shader up front (in parallel where the browser allows) so the first
 // frames don't stall. Compile for the post-processing target, which is where the scene renders.
 // The wet track reflects the real night: one HDR snapshot of the finished scene
@@ -1175,7 +1187,7 @@ const loadBar = document.querySelector('#circuit-loading i');
 // so the damp asphalt blurs it and the puddles show it almost sharp.
 function captureReflections() {
   try {
-    const rt = new THREE.WebGLCubeRenderTarget(MOBILE ? 128 : 256, { type: THREE.HalfFloatType });
+    const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
     const cube = new THREE.CubeCamera(0.5, 3000, rt);
     cube.position.set(center.x, GROUND_Y + 2.5, center.z);
     const carWas = car.visible;
@@ -1201,6 +1213,8 @@ function captureReflections() {
         }
       });
     });
+    setLoad(0.6, 'Lighting it up');
+    await trackKit.ready;
     // upload every texture now rather than on the frame that first sees it
     const seen = new Set();
     scene.traverse(o => {
@@ -1212,12 +1226,10 @@ function captureReflections() {
         });
       });
     });
-    loadBar.style.transform = 'scaleX(0.35)';
     if (composer) renderer.setRenderTarget(composer.readBuffer);
     await renderer.compileAsync(scene, camera);
     renderer.setRenderTarget(null);
-    captureReflections();
-    loadBar.style.transform = 'scaleX(0.8)';
+    setLoad(0.86);
     // the post-processing passes have their own shaders; warm those too
     if (composer) {
       const quad = new THREE.PlaneGeometry(2, 2);
@@ -1249,8 +1261,12 @@ function captureReflections() {
     if (composer) composer.render(); else renderer.render(scene, camera);
   } catch { /* first frame in the loop will try again */ }
   await new Promise(r => requestAnimationFrame(r));
-  loadBar.style.transform = 'scaleX(1)';
+  setLoad(1, 'Ready');
   document.body.classList.add('circuit-ready');
+  // the reflection snapshot is taken once the circuit is showing, not behind the loader:
+  // the wet track starts out reflecting the room light and gains the real night a moment later
+  const snap = () => captureReflections();
+  if ('requestIdleCallback' in window) requestIdleCallback(snap, { timeout: 1200 }); else setTimeout(snap, 400);
   hint.textContent = 'scroll, arrow keys or click a board';
   introStart = performance.now();
   last = performance.now();
