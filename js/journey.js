@@ -127,6 +127,7 @@ scene.fog = new THREE.FogExp2(HAZE, 0.0036);
 // Night sky: deep navy overhead, a warm band of city glow on the horizon, stars.
 // In light mode the same sky turns to golden hour, with a low sun (see timeOfDay below).
 const SUN_DIR = new THREE.Vector3(-0.78, 0.1, -0.62).normalize();
+const MOON_DIR = new THREE.Vector3(0.925, 0.375, 0.062).normalize();   // up and to the left from the start line
 let skyMat, starMat, cityMat, cityFarMat;   // kept for timeOfDay
 let skylineTick = () => {};
 {
@@ -134,18 +135,46 @@ let skylineTick = () => {};
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
       zenith: { value: new THREE.Color(0x020309) }, horizon: { value: new THREE.Color(HAZE) }, glow: { value: new THREE.Color(0x3a2418) },
-      sunDir: { value: SUN_DIR }, sunCol: { value: new THREE.Color(0xffb46a) }, sunAmt: { value: 0 }
+      sunDir: { value: SUN_DIR }, sunCol: { value: new THREE.Color(0xffb46a) }, sunAmt: { value: 0 },
+      moonDir: { value: MOON_DIR }, moonAmt: { value: 1 },
+      cloudLit: { value: new THREE.Color(0x4a3a36) }, cloudDark: { value: new THREE.Color(0x05060a) }, cloudAmt: { value: 1 },
+      uTime: { value: 0 }
     },
     vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
       uniform vec3 zenith; uniform vec3 horizon; uniform vec3 glow; uniform vec3 sunDir; uniform vec3 sunCol; uniform float sunAmt;
+      uniform vec3 moonDir; uniform float moonAmt; uniform vec3 cloudLit; uniform vec3 cloudDark; uniform float cloudAmt; uniform float uTime;
       varying vec3 vDir;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+      }
+      float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; } return v; }
       void main() {
         float h = max(vDir.y, 0.0);
         vec3 c = mix(horizon, zenith, pow(h, 0.45));
         c += glow * exp(-h * 14.0) * 0.55;          // sodium-orange light pollution, or the dusk band
         float s = max(dot(normalize(vDir), sunDir), 0.0);
         c += sunCol * sunAmt * (pow(s, 900.0) * 9.0 + pow(s, 40.0) * 0.7 + pow(s, 5.0) * 0.22);   // disc, glare, the warm side of the sky
+        // the moon: a soft disc with faint maria, and a halo in the haze
+        vec3 d = normalize(vDir);
+        float m = dot(d, moonDir);
+        float disc = smoothstep(0.99965, 0.99978, m);
+        vec3 mt = cross(moonDir, vec3(0.0, 1.0, 0.0));
+        vec2 mp = vec2(dot(d - moonDir, normalize(mt)), dot(d - moonDir, normalize(cross(mt, moonDir)))) * 900.0;
+        float maria = smoothstep(0.45, 0.8, fbm(mp * 0.9 + 3.0)) * 0.28;
+        vec3 moon = vec3(1.0, 0.97, 0.9) * disc * (2.6 - maria * 4.0);
+        float halo = pow(max(m, 0.0), 260.0) * 0.16 + pow(max(m, 0.0), 30.0) * 0.05;
+        // clouds: a thin layer drifting slowly, its undersides lit by the city, its edges by the moon
+        vec2 cuv = d.xz / (d.y + 0.08) * 1.6 + vec2(uTime * 0.006, uTime * 0.002);
+        float dens = fbm(cuv) * 0.75 + fbm(cuv * 2.7 + 9.0) * 0.25;
+        dens = smoothstep(0.4, 0.68, dens) * smoothstep(0.02, 0.16, d.y) * (1.0 - smoothstep(0.55, 0.95, d.y)) * cloudAmt;
+        vec3 cloud = mix(cloudLit, cloudDark, smoothstep(0.05, 0.7, d.y));
+        cloud += vec3(0.75, 0.78, 0.9) * (pow(max(m, 0.0), 40.0) * 0.6 + pow(max(m, 0.0), 6.0) * 0.08) * moonAmt;
+        cloud += sunCol * pow(s, 8.0) * 0.6 * sunAmt;
+        c += (moon + vec3(0.7, 0.75, 0.9) * halo) * moonAmt * (1.0 - dens * 0.85);
+        c = mix(c, cloud, dens * 0.85);
         gl_FragColor = vec4(c, 1.0);
       }`
   }));
@@ -682,6 +711,7 @@ const updateScenes = buildScenes({
   scene, stops: STOPS, curve, at, hdr, GROUND_Y, RUNOFF, renderer, MOBILE, REDUCED
 });
 STOPS.forEach(stop => { stop.pieceCenter = stop.piece.localToWorld(new THREE.Vector3(0, 8, -2)); });
+trackKit.wetMats.push(...updateScenes.wetMats);
 
 // ─── Car ─────────────────────────────────────────────────────────────────────
 const carKit = buildCar({ MOBILE, hdr, renderer });
@@ -1215,6 +1245,7 @@ function frame(now) {
 
   // keep the key light (and its shadow) on the car
   timeOfDay.step(dt);
+  if (!REDUCED) skyMat.uniforms.uTime.value = time;
   skylineTick(time);
   flood.position.copy(p).add(timeOfDay.lightOffset);
   flood.target.position.copy(p);
@@ -1307,11 +1338,13 @@ const timeOfDay = (() => {
   const C = h => new THREE.Color(h);
   const NIGHT = {
     zenith: C(0x020309), horizon: C(HAZE), glow: C(0x3a2418), sun: 0, stars: 1,
+    moon: 1, cloudLit: C(0x4a3832), cloudDark: C(0x0e1018), beams: 1,
     fog: C(HAZE), fogD: 0.0036, hemiSky: C(0x8090b8), hemiGround: C(0x050505), hemiI: 0.25,
     keyCol: C(0xfff1dc), keyI: 1.5, env: 0.18, exposure: 0.9, city: C(0x0a0c12), cityGlow: 0.55, cityFar: C(0x05070c), cityFarGlow: 0.42, ground: C(0x06070b), bloom: 0.55
   };
   const GOLD_HR = {
     zenith: C(0x1d2c52), horizon: C(0xd98a4e), glow: C(0xff8a3c), sun: 1, stars: 0,
+    moon: 0, cloudLit: C(0xe0905a), cloudDark: C(0x6a6478), beams: 0.08,
     fog: C(0x8f6248), fogD: 0.0024, hemiSky: C(0xffc58e), hemiGround: C(0x2e2019), hemiI: 0.85,
     keyCol: C(0xffa65a), keyI: 3.1, env: 0.42, exposure: 1.02, city: C(0x3a3a44), cityGlow: 0.32, cityFar: C(0x6a4a3d), cityFarGlow: 0.1, ground: C(0x1c1714), bloom: 0.42
   };
@@ -1328,6 +1361,10 @@ const timeOfDay = (() => {
     mixC(u.horizon.value, A.horizon, B.horizon, k);
     mixC(u.glow.value, A.glow, B.glow, k);
     u.sunAmt.value = mixN(A.sun, B.sun, k);
+    u.moonAmt.value = mixN(A.moon, B.moon, k);
+    mixC(u.cloudLit.value, A.cloudLit, B.cloudLit, k);
+    mixC(u.cloudDark.value, A.cloudDark, B.cloudDark, k);
+    carKit.setBeams(mixN(A.beams, B.beams, k));
     starMat.opacity = mixN(A.stars, B.stars, k);
     starMat.visible = starMat.opacity > 0.01;
     mixC(scene.fog.color, A.fog, B.fog, k);

@@ -1804,5 +1804,174 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
     stop.piece = g;
   }
 
-  return (time, dt, current) => updaters.forEach(fn => fn(time, dt, current));
+  // ── The infield park ───────────────────────────────────────────────────────
+  // Built last, so it can keep clear of every set piece. Lawn fills the inside of
+  // the loop (the track itself is cut out of it), gravel paths wander from a pond
+  // out toward the corners, lamps line the paths, and low trees cluster in the
+  // open ground. Trees stay short and well back from the pieces so they never
+  // block a corner's camera. Everything repeated is one instanced batch.
+  const park = (() => {
+    const poly = samples.map(p => [p.x, p.z]);
+    const inside = (x, z) => {
+      let c = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, zi] = poly[i], [xj, zj] = poly[j];
+        if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+      }
+      return c;
+    };
+    const clearOfPieces = (x, z, margin) => occupied.every(o => Math.hypot(o.x - x, o.z - z) > o.r + margin);
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const [x, z] of poly) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
+    const PAD = 6;
+    minX -= PAD; maxX += PAD; minZ -= PAD; maxZ += PAD;
+    const SX = maxX - minX, SZ = maxZ - minZ;
+
+    // the pond: the most open spot in the infield
+    let pond = null;
+    for (let x = minX; x < maxX; x += 4) for (let z = minZ; z < maxZ; z += 4) {
+      if (!inside(x, z)) continue;
+      const room = Math.min(clearance(x, z) - RUNOFF - 8, ...occupied.map(o => Math.hypot(o.x - x, o.z - z) - o.r - 6));
+      if (!pond || room > pond.room) pond = { x, z, room };
+    }
+    const POND_R = pond && pond.room > 8 ? Math.min(16, pond.room * 0.55) : 0;
+
+    // paths: from the pond's edge out toward the corners of the infield, and a ring round the pond
+    const paths = [];
+    if (POND_R) {
+      const ring = [];
+      for (let k = 0; k <= 48; k++) {
+        const a = (k / 48) * Math.PI * 2;
+        ring.push([pond.x + Math.cos(a) * (POND_R + 3), pond.z + Math.sin(a) * (POND_R + 3) * 0.8]);
+      }
+      paths.push(ring);
+      const spokes = 5;
+      for (let k = 0; k < spokes; k++) {
+        const a = (k / spokes) * Math.PI * 2 + 0.4;
+        const pts = [];
+        let x = pond.x + Math.cos(a) * (POND_R + 3), z = pond.z + Math.sin(a) * (POND_R + 3) * 0.8;
+        let dir = a;
+        for (let step = 0; step < 60; step++) {
+          pts.push([x, z]);
+          dir += Math.sin(step * 0.35 + k) * 0.08;               // a gentle wander
+          const nx = x + Math.cos(dir) * 2.5, nz = z + Math.sin(dir) * 2.5;
+          if (!inside(nx, nz) || clearance(nx, nz) < RUNOFF + 9 || !clearOfPieces(nx, nz, 4)) break;
+          x = nx; z = nz;
+        }
+        if (pts.length > 6) paths.push(pts);
+      }
+    }
+    const nearPath = (x, z, d) => paths.some(pts => pts.some(([px, pz]) => Math.abs(px - x) < d && Math.abs(pz - z) < d && Math.hypot(px - x, pz - z) < d));
+
+    // the lawn, with the track and its run-off carved out and the paths drawn in
+    const W = 1024, H = Math.round(1024 * SZ / SX);
+    const toC = (x, z) => [((x - minX) / SX) * W, ((z - minZ) / SZ) * H];
+    const pxPerM = W / SX;
+    const lawn = canvasTex(W, H, (c) => {
+      c.clearRect(0, 0, W, H);
+      c.beginPath();
+      poly.forEach(([x, z], i) => { const [cx, cz] = toC(x, z); i ? c.lineTo(cx, cz) : c.moveTo(cx, cz); });
+      c.closePath();
+      c.fillStyle = '#0e1a10';
+      c.fill();
+      // mowing stripes and texture
+      c.save(); c.clip();
+      for (let y = 0; y < H; y += 14) { c.fillStyle = (y / 14) % 2 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.05)'; c.fillRect(0, y, W, 14); }
+      for (let i = 0; i < 14000; i++) { c.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '120,160,100'},${Math.random() * 0.08})`; c.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      c.strokeStyle = '#3a3630'; c.lineWidth = 2.4 * pxPerM;
+      for (const pts of paths) {
+        c.beginPath();
+        pts.forEach(([x, z], i) => { const [cx, cz] = toC(x, z); i ? c.lineTo(cx, cz) : c.moveTo(cx, cz); });
+        c.stroke();
+      }
+      c.restore();
+      // the track and its run-off are not lawn
+      c.globalCompositeOperation = 'destination-out';
+      c.lineWidth = (RUNOFF + 2.5) * 2 * pxPerM;
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      c.beginPath();
+      poly.forEach(([x, z], i) => { const [cx, cz] = toC(x, z); i ? c.lineTo(cx, cz) : c.moveTo(cx, cz); });
+      c.closePath();
+      c.stroke();
+      c.globalCompositeOperation = 'source-over';
+    });
+    const lawnMesh = add(scene, new THREE.PlaneGeometry(SX, SZ), std(0xffffff, { map: lawn.tex, alphaTest: 0.5, roughness: 0.95 }),
+      minX + SX / 2, GROUND_Y + 0.03, minZ + SZ / 2);
+    lawnMesh.rotation.x = -Math.PI / 2;
+
+    // the pond: still, dark water that mirrors the city (its reflections arrive with the track's)
+    let pondMat = null;
+    if (POND_R) {
+      pondMat = std(0x0a1a1e, { roughness: 0.05, metalness: 0.85 });
+      const water = add(scene, new THREE.CircleGeometry(POND_R, 64), pondMat, pond.x, GROUND_Y + 0.06, pond.z);
+      water.rotation.x = -Math.PI / 2; water.scale.set(1, 0.8, 1);
+      const edge = add(scene, new THREE.RingGeometry(POND_R, POND_R + 0.8, 64), std(0x2a2824, { roughness: 0.8 }), pond.x, GROUND_Y + 0.07, pond.z);
+      edge.rotation.x = -Math.PI / 2; edge.scale.set(1, 0.8, 1);
+    }
+
+    // lamps along the paths
+    const lamps = [];
+    for (const pts of paths) {
+      let acc = 0;
+      for (let i = 1; i < pts.length; i++) {
+        acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        if (acc < 13) continue;
+        acc = 0;
+        const dx = pts[i][0] - pts[i - 1][0], dz = pts[i][1] - pts[i - 1][1], l = Math.hypot(dx, dz) || 1;
+        const side = lamps.length % 2 ? 1 : -1;
+        lamps.push([pts[i][0] - (dz / l) * 1.9 * side, pts[i][1] + (dx / l) * 1.9 * side]);
+      }
+    }
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), col = new THREE.Color();
+    if (lamps.length) {
+      const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.08, 3.2, 6), std(0x18191c, { metalness: 0.6, roughness: 0.4 }), lamps.length);
+      const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 10, 8), glow(0xffc98a, 3.2), lamps.length);
+      const poolTex = canvasTex(128, 128, (c, w, h) => {
+        const gr = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+        gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = gr; c.fillRect(0, 0, w, h);
+      });
+      const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: poolTex.tex, color: hdr(0xffb46a, 0.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), lamps.length);
+      lamps.forEach(([x, z], i) => {
+        posts.setMatrixAt(i, m4.makeTranslation(x, GROUND_Y + 1.6, z));
+        heads.setMatrixAt(i, m4.makeTranslation(x, GROUND_Y + 3.3, z));
+        pools.setMatrixAt(i, m4.compose(pv.set(x, GROUND_Y + 0.08, z), q.identity(), sv.set(9, 1, 9)));
+      });
+      scene.add(posts, heads, pools);
+    }
+
+    // trees: clustered in the open ground, low, never crowding a piece or the track
+    const trees = [];
+    const want = n(190, 90);
+    const clump = (x, z) => Math.sin(x * 0.06) * Math.cos(z * 0.05) + Math.sin(x * 0.021 + z * 0.033) * 0.8;
+    for (let tries = 0; trees.length < want && tries < want * 40; tries++) {
+      const x = minX + Math.random() * SX, z = minZ + Math.random() * SZ;
+      if (!inside(x, z) || clump(x, z) < -0.35) continue;
+      if (clearance(x, z) < RUNOFF + 14 || !clearOfPieces(x, z, 10)) continue;
+      if (POND_R && Math.hypot(x - pond.x, (z - pond.z) / 0.8) < POND_R + 4) continue;
+      if (nearPath(x, z, 2.6)) continue;
+      if (trees.some(t => Math.hypot(t[0] - x, t[1] - z) < 4.2)) continue;
+      trees.push([x, z]);
+    }
+    if (trees.length) {
+      const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.24, 1, 6), std(0x231a14, { roughness: 0.9 }), trees.length);
+      const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), std(0xffffff, { roughness: 0.85 }), trees.length);
+      trees.forEach(([x, z], i) => {
+        const th = 1.2 + Math.random() * 1.0, r = 1.2 + Math.random() * 1.1, ch = r * (1.1 + Math.random() * 0.5);
+        trunks.setMatrixAt(i, m4.compose(pv.set(x, GROUND_Y + th / 2, z), q.identity(), sv.set(1, th, 1)));
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28);
+        crowns.setMatrixAt(i, m4.compose(pv.set(x, GROUND_Y + th + ch * 0.75, z), q, sv.set(r, ch, r * (0.85 + Math.random() * 0.3))));
+        crowns.setColorAt(i, col.setHSL(0.26 + Math.random() * 0.1, 0.2 + Math.random() * 0.15, 0.05 + Math.random() * 0.05));
+      });
+      crowns.castShadow = trunks.castShadow = !MOBILE;
+      scene.add(trunks, crowns);
+    }
+    return { pondMat };
+  })();
+
+  const tick = (time, dt, current) => updaters.forEach(fn => fn(time, dt, current));
+  tick.wetMats = park.pondMat ? [park.pondMat] : [];   // the pond reflects the city along with the wet track
+  return tick;
 }

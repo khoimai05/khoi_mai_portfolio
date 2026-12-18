@@ -293,6 +293,78 @@ export function buildCar({ MOBILE, hdr, renderer }) {
       body.add(bar);
     }
   }
+  // Headlight beams: a faint cone from each lens, brightest at the lens and edge-soft,
+  // fading out before it would reach the road; and the pool they throw on the road ahead.
+  // The cones start just in front of the lenses and ride on the body, so they pitch and
+  // roll with it; the pool rides on the car's ground plane. Neither writes depth, so they
+  // can never cut into the bodywork or flicker against the asphalt.
+  const beamMat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(0xdde6ff) }, uK: { value: 0.3 } },
+    vertexShader: `
+      varying float vAlong; varying vec3 vN; varying vec3 vView; varying vec3 vAxis;
+      void main() {
+        vAlong = position.z;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vView = -mv.xyz; vN = normalize(normalMatrix * normal); vAxis = normalize(normalMatrix * vec3(0.0, 0.0, 1.0));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor; uniform float uK; varying float vAlong; varying vec3 vN; varying vec3 vView; varying vec3 vAxis;
+      void main() {
+        vec3 v = normalize(vView);
+        float facing = abs(dot(normalize(vN), v));
+        float fade = pow(1.0 - vAlong, 2.5) * smoothstep(0.0, 0.08, vAlong);
+        // a beam reads from the side; seen end-on (the chase camera) it would only be a flat
+        // wedge over the road, so it fades away as the view lines up with it
+        float side = 1.0 - abs(dot(v, vAxis));
+        gl_FragColor = vec4(uColor * uK * pow(facing, 2.0) * fade * side * side, 1.0);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+  });
+  const beamGeo = new THREE.CylinderGeometry(0.04, 1, 1, 28, 1, true).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
+  for (const s of [-1, 1]) {
+    const x0 = s * 0.66, z0 = 2.2, y0 = topAt(x0, z0) - 0.06;
+    const beam = new THREE.Mesh(beamGeo, beamMat);
+    beam.position.set(x0 + s * 0.01, y0 + 0.01, z0 + 0.17);
+    beam.rotation.set(0.012, s * 0.05, 0);          // a touch down, toed out
+    beam.scale.set(1.3, Math.max(0.2, y0 - 0.12), 10);
+    beam.renderOrder = 2;
+    body.add(beam);
+  }
+  const roadLight = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+    map: (() => {
+      // a fan of light that widens away from the nose and fades to nothing at every edge
+      const W = 64, H = 128;
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const x = c.getContext('2d');
+      const img = x.createImageData(W, H);
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+        const v = 1 - (j + 0.5) / H;                 // 0 at the nose (bottom row), 1 far ahead
+        const u = ((i + 0.5) / W) * 2 - 1;
+        const half = 0.3 + 0.7 * v;                  // the fan's half-width here
+        const across = Math.max(0, 1 - (u / half) ** 2);
+        const a = across * across * Math.min(1, v / 0.12) * Math.pow(1 - v, 1.6);
+        const k = (j * W + i) * 4;
+        img.data[k] = img.data[k + 1] = img.data[k + 2] = 255;
+        img.data[k + 3] = Math.round(a * 255);
+      }
+      x.putImageData(img, 0, 0);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    })(),
+    color: hdr(0xdde6ff, 0.3), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4
+  }));
+  roadLight.position.set(0, 0.07, 2.3 + 6.5);
+  roadLight.scale.set(4.4, 1, 13);
+  car.add(roadLight);
+  const roadBase = roadLight.material.color.clone();
+  // night 1, golden hour about 0.1
+  const setBeams = k => {
+    beamMat.uniforms.uK.value = 0.22 * k;
+    roadLight.material.color.copy(roadBase).multiplyScalar(k);
+    roadLight.visible = k > 0.02;
+  };
+
   const tailMat = new THREE.MeshBasicMaterial({ color: hdr(0xff1414, 2.4) });
   const tailY = BASE + deck(-2.45) * 0.86;
   const tail = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.03, 0.03), tailMat);
@@ -542,5 +614,5 @@ export function buildCar({ MOBILE, hdr, renderer }) {
   };
 
 
-  return { car, update, trailMounts };
+  return { car, update, trailMounts, setBeams };
 }
