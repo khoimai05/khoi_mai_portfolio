@@ -3,6 +3,7 @@
 // Everything is built along the centerline curve with lateral offsets.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const GOLD = 0xCFB991;
 
@@ -491,6 +492,27 @@ float wetNoise(vec2 p) {
   // ── Floodlight masts and the pools of light they throw ────────────────────
   const lampMat = new THREE.MeshBasicMaterial({ color: hdr(0xfff3dd, 4.2) });
   const mastUs = [];
+  // Masts and gantries are dozens of small parts each. Rather than add them as separate
+  // meshes (hundreds of draw calls, doubled by the shadow pass), bake every part into
+  // one merged mesh per material: a handful of draw calls for all of them.
+  const buckets = new Map();
+  const bake = (root) => {
+    root.updateMatrixWorld(true);
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      if (!buckets.has(o.material)) buckets.set(o.material, []);
+      buckets.get(o.material).push(o.geometry.clone().applyMatrix4(o.matrixWorld));
+    });
+  };
+  const flushBuckets = () => {
+    for (const [mat, geos] of buckets) {
+      const m = new THREE.Mesh(mergeGeometries(geos), mat);
+      m.castShadow = !MOBILE && !mat.transparent;   // light pools don't cast
+      scene.add(m);
+      geos.forEach(g => g.dispose());
+    }
+    buckets.clear();
+  };
   const curveTurn = u => {
     const a = frameAt(u - 0.01).t, b = frameAt(u + 0.01).t;
     return (a.x * b.z - a.z * b.x) > 0 ? 1 : -1;
@@ -541,7 +563,7 @@ float wetNoise(vec2 p) {
       head.rotateY(0); // lamps on the +z face point at the track
       // align frame along the track direction
       g.rotation.y = 0;
-      scene.add(g);
+      bake(g);
       // pool of light on the tarmac
       const poolMesh = new THREE.Mesh(new THREE.CircleGeometry(9, 32), poolMat);
       const pc = at(u, s * 1.5, 0.02);
@@ -549,7 +571,7 @@ float wetNoise(vec2 p) {
       poolMesh.rotation.x = -Math.PI / 2;
       poolMesh.rotation.z = -Math.atan2(t.x, t.z);
       poolMesh.scale.set(0.8, 1.4, 1);
-      scene.add(poolMesh);
+      bake(poolMesh);
     }
   }
 
@@ -720,17 +742,17 @@ float wetNoise(vec2 p) {
         lens.position.set(x, top - 0.235, 0);
         g.add(lens);
       }
-      g.traverse(o => { if (o.isMesh) o.castShadow = !MOBILE; });
-      scene.add(g);
+      bake(g);
       const pm = new THREE.Mesh(new THREE.CircleGeometry(1, 32), poolMat);
       pm.position.copy(at(u, 0, 0.025));
       pm.rotation.order = 'YXZ';
       pm.rotation.y = Math.atan2(t.x, t.z);
       pm.rotation.x = -Math.PI / 2;
       pm.scale.set(W * 0.75, 9, 1);
-      scene.add(pm);
+      bake(pm);
       lampHeads.push(new THREE.Vector3(mid.x, top, mid.z));
     });
+    flushBuckets();
   }
 
   // ── Corner exits: striped run-off and marbles ─────────────────────────────

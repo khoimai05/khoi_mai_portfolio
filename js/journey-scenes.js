@@ -54,7 +54,10 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
   function canvasTex(w, h, draw) {
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
-    const ctx = c.getContext('2d');
+    // keep the canvas in main memory: the live screens redraw many times a second, and
+    // copying a GPU-backed canvas into a texture stalls integrated GPUs (~45 ms a frame
+    // on an Intel UHD 620 for the OCB wall alone)
+    const ctx = c.getContext('2d', { willReadFrequently: true });
     draw(ctx, w, h);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -452,15 +455,22 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
     drawTicker(0);
 
     const arrived = arrival(idx);
-    let runStart = -100, tick = 0;
+    let runStart = -100, tick = 0, mapTick = 0, settled = false;
     updaters.push((t, dt, current) => {
-      if (arrived(current)) runStart = t;
+      if (arrived(current)) { runStart = t; settled = false; }
       beacon.visible = Math.sin(t * 2.2) > 0.4;
-      const here = current === idx;
-      if (t - tick < (here ? 0.07 : 1)) return;
+      if (current !== idx || REDUCED) return;          // nobody is looking: leave the screens as they are
+      if (t - tick < 0.07) return;
       tick = t;
-      drawAll(REDUCED ? 99 : t - runStart, t);
-      drawTicker(REDUCED ? 0 : t);
+      const p = t - runStart;
+      // every canvas redraw is a texture upload, so only redraw what is moving: all four
+      // screens while the charts build, then just the map's pulses and the ticker
+      if (p < 4) drawAll(p, t);
+      else {
+        if (!settled) { settled = true; drawAll(99, t); }
+        if (t - mapTick > 0.15) { mapTick = t; drawMap(99, t); S.map.c.tex.needsUpdate = true; }
+      }
+      drawTicker(t);
     });
     stop.piece = g;
   }
