@@ -127,7 +127,8 @@ scene.fog = new THREE.FogExp2(HAZE, 0.0036);
 // Night sky: deep navy overhead, a warm band of city glow on the horizon, stars.
 // In light mode the same sky turns to golden hour, with a low sun (see timeOfDay below).
 const SUN_DIR = new THREE.Vector3(-0.78, 0.1, -0.62).normalize();
-let skyMat, starMat, cityMat;   // kept for timeOfDay
+let skyMat, starMat, cityMat, cityFarMat;   // kept for timeOfDay
+let skylineTick = () => {};
 {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1300, 48, 24), skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
@@ -340,26 +341,36 @@ const hdr = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
 
 // ─── Textures ────────────────────────────────────────────────────────────────
 function windowsTexture() {
-  // whole floors lit or dark, with mullions: distant towers read as offices, not static
+  // A sheet of 64 windows across by 128 floors, one 8 px cell each, that tiles.
+  // The skyline shader maps it in metres (1.8 m a window, 3.5 m a floor), so the
+  // pattern never stretches. Floors are lit as offices are: some whole floors on,
+  // most dark, some patchy, each floor with its own colour of light.
+  const COLS = 64, ROWS = 128, CELL = 8;
   const c = document.createElement('canvas');
-  c.width = 128; c.height = 256;
+  c.width = COLS * CELL; c.height = ROWS * CELL;
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, 128, 256);
-  const tones = ['#ffd9a0', '#ffe9c4', '#cfe3ff', '#ffc77a'];
-  for (let y = 4; y < 252; y += 8) {
-    const on = Math.random() < 0.38;
+  ctx.fillRect(0, 0, c.width, c.height);
+  const tones = ['#ffd9a0', '#ffe9c4', '#cfe3ff', '#ffc77a', '#fff4e0'];
+  for (let row = 0; row < ROWS; row++) {
+    const r = Math.random();
+    const mode = r < 0.13 ? 'full' : r < 0.6 ? 'dark' : 'patchy';
     const tone = tones[(Math.random() * tones.length) | 0];
-    for (let x = 3; x < 125; x += 8) {
-      if (on ? Math.random() < 0.85 : Math.random() < 0.06) {
-        ctx.fillStyle = tone;
-        ctx.globalAlpha = 0.4 + Math.random() * 0.6;
-        ctx.fillRect(x, y, 6, 5);
-      }
+    let run = 0;
+    for (let col = 0; col < COLS; col++) {
+      // patchy floors light in runs, like a few teams working late
+      if (run <= 0) run = (Math.random() < (mode === 'patchy' ? 0.35 : 0) ? 1 : -1) * (2 + ((Math.random() * 7) | 0));
+      const on = mode === 'full' ? Math.random() < 0.92 : mode === 'dark' ? Math.random() < 0.03 : run > 0;
+      run += run > 0 ? -1 : 1;
+      if (!on) continue;
+      ctx.fillStyle = tone;
+      ctx.globalAlpha = 0.45 + Math.random() * 0.55;
+      ctx.fillRect(col * CELL + 1, row * CELL + 2, 6, 5);
     }
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   return tex;
 }
@@ -538,29 +549,123 @@ const boards = [];
 }
 
 {
-  const COUNT = MOBILE ? 90 : 170;
+  // ── The skyline ──
+  // Every tower is a stack of boxes (a podium, a setback tower, sometimes a top tier),
+  // drawn in one instanced batch. The windows are laid out in metres, not stretched
+  // per box: the shader reads each box's size from its instance matrix, so every floor
+  // is 3.5 m tall on every building, floors line up from podium to tower, each face
+  // starts somewhere different in the pattern, and roofs stay dark. A second, farther
+  // ring of dimmer silhouettes gives the city depth against the horizon glow.
+  const NEAR = MOBILE ? 80 : 150, FAR = MOBILE ? 60 : 130;
   const winTex = windowsTexture();
-  const mat = cityMat = new THREE.MeshStandardMaterial({
-    color: 0x0a0c12, roughness: 0.7, metalness: 0.3, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: 0.55
-  });
-  const city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, COUNT);
-  const beacons = [];
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
-  for (let i = 0; i < COUNT; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = 300 + Math.random() * 260;
-    const h = 20 + Math.pow(Math.random(), 2.2) * 120;
-    const wdt = 10 + Math.random() * 22;
-    pos.set(Math.cos(a) * r, GROUND_Y + h / 2, Math.sin(a) * r * 0.85);
-    q.setFromAxisAngle(UP, Math.random() * Math.PI);
-    scl.set(wdt, h, 10 + Math.random() * 20);
-    m4.compose(pos, q, scl);
-    city.setMatrixAt(i, m4);
-    if (h > 80) beacons.push(new THREE.Vector3(pos.x, GROUND_Y + h + 1, pos.z));
+  const skylineShader = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        varying vec2 vWinUv; varying float vRoof; varying float vLit;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+          vec3 ip = instanceMatrix[3].xyz;
+        #else
+          vec3 sc = vec3(1.0); vec3 ip = vec3(0.0);
+        #endif
+        float h1 = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);
+        float h2 = fract(sin(dot(ip.xz, vec2(39.3468, 11.135))) * 24634.6345);
+        vRoof = step(0.5, abs(normal.y));
+        float across = abs(normal.x) > 0.5 ? sc.z : sc.x;
+        float faceShift = normal.x * 0.37 + normal.z * 0.71;
+        vWinUv = vec2(uv.x * across / 1.8 / 64.0 + h1 + faceShift,
+                      (ip.y + position.y * sc.y) / 3.5 / 128.0 + h2);
+        vLit = 0.55 + h2 * 0.9;
+        vLit *= 1.0 - 0.6 * smoothstep(600.0, 820.0, length(ip.xz));   // the far ring: dimmer, sparser-looking
+      `);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec2 vWinUv; varying float vRoof; varying float vLit;`)
+      .replace('#include <emissivemap_fragment>', `
+        #ifdef USE_EMISSIVEMAP
+          totalEmissiveRadiance *= texture2D(emissiveMap, vWinUv).rgb * (1.0 - vRoof) * vLit;
+        #endif`);
+  };
+  const makeMat = (o) => {
+    const m = new THREE.MeshStandardMaterial({ color: 0x0a0c12, roughness: 0.7, metalness: 0.3, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: 0.55, ...o });
+    m.onBeforeCompile = skylineShader;
+    m.customProgramCacheKey = () => 'skyline';
+    return m;
+  };
+  cityMat = makeMat();
+  // the far ring isn't fogged out: it stands as dark shapes against the horizon glow
+  cityFarMat = makeMat({ color: 0x05070c, fog: false, emissiveIntensity: 0.42 });
+
+  const near = [], far = [], crowns = [], spires = [], beacons = [];
+  const TINTS = [[0.85, 0.95, 1.18], [1.15, 1.05, 0.92], [1, 1, 1], [0.75, 0.78, 0.85], [1.05, 1.0, 1.05]];
+  const CROWNS = [[0xfff2dc, 1.7], [0xcfe6ff, 1.6], [0xffc46a, 1.8], [0xffffff, 1.5], [0xff3b3b, 1.4]];
+  function building(list, x, z, rot, w, d, h, { details = true } = {}) {
+    const tint = TINTS[(Math.random() * TINTS.length) | 0];
+    const box = (bw, bd, y0, bh) => list.push({ x, z, rot, w: bw, d: bd, y: y0 + bh / 2, h: bh, tint });
+    let tw = w, td = d, top = h;
+    if (h > 55 && Math.random() < 0.65) {
+      // a podium, then the tower set back from its edges
+      const ph = h * (0.16 + Math.random() * 0.14);
+      box(w, d, 0, ph);
+      tw = w * (0.6 + Math.random() * 0.15); td = d * (0.6 + Math.random() * 0.15);
+      if (h > 100 && Math.random() < 0.5) {
+        const mid = ph + (h - ph) * (0.7 + Math.random() * 0.12);
+        box(tw, td, ph, mid - ph);
+        tw *= 0.62; td *= 0.62;
+        box(tw, td, mid, h - mid);
+      } else box(tw, td, ph, h - ph);
+    } else box(w, d, 0, h);
+    if (!details) { if (h > 110) beacons.push(new THREE.Vector3(x, GROUND_Y + h + 1, z)); return; }
+    // a lit crown on some of the tall ones
+    if (h > 70 && Math.random() < 0.55) {
+      const [hex, k] = CROWNS[Math.random() < 0.08 ? 4 : (Math.random() * 4) | 0];
+      crowns.push({ x, z, rot, w: tw + 0.3, d: td + 0.3, y: h - 0.9, h: 1.1 + Math.random() * 0.8, col: hdr(hex, k) });
+    }
+    // a spire, or just the aviation light on the roof
+    if (h > 95 && Math.random() < 0.45) {
+      const sh = 8 + Math.random() * 16;
+      spires.push({ x, z, h: sh, y: h + sh / 2 });
+      beacons.push(new THREE.Vector3(x, GROUND_Y + h + sh + 0.6, z));
+    } else if (h > 80) beacons.push(new THREE.Vector3(x, GROUND_Y + h + 1, z));
   }
-  scene.add(city);
-  const bGeo = new THREE.BufferGeometry().setFromPoints(beacons);
-  scene.add(new THREE.Points(bGeo, new THREE.PointsMaterial({ color: hdr(0xff2020, 3), size: 2.2, fog: false })));
+  for (let i = 0; i < NEAR; i++) {
+    const a = Math.random() * Math.PI * 2, r = 300 + Math.random() * 260;
+    building(near, Math.cos(a) * r, Math.sin(a) * r * 0.85, Math.random() * Math.PI,
+      10 + Math.random() * 22, 10 + Math.random() * 20, 20 + Math.pow(Math.random(), 2.2) * 125);
+  }
+  for (let i = 0; i < FAR; i++) {
+    const a = Math.random() * Math.PI * 2, r = 640 + Math.random() * 240;
+    building(far, Math.cos(a) * r, Math.sin(a) * r * 0.9, Math.random() * Math.PI,
+      14 + Math.random() * 30, 14 + Math.random() * 26, 30 + Math.pow(Math.random(), 1.8) * 170, { details: false });
+  }
+
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+  function batch(list, mat, geo = boxGeo, color = b => c.setRGB(...b.tint)) {
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((b, i) => {
+      q.setFromAxisAngle(UP, b.rot || 0);
+      m4.compose(p.set(b.x, GROUND_Y + b.y, b.z), q, s.set(b.w ?? 1, b.h, b.d ?? 1));
+      mesh.setMatrixAt(i, m4);
+      if (color) mesh.setColorAt(i, color(b));
+    });
+    scene.add(mesh);
+    return mesh;
+  }
+  batch(near, cityMat);
+  batch(far, cityFarMat);
+  if (crowns.length) batch(crowns, new THREE.MeshBasicMaterial({ color: 0xffffff }), boxGeo, b => c.copy(b.col));
+  if (spires.length) batch(spires.map(b => ({ ...b, w: 1, d: 1 })), new THREE.MeshStandardMaterial({ color: 0x15171d, roughness: 0.5, metalness: 0.7 }), new THREE.CylinderGeometry(0.3, 0.7, 1, 6), null);
+
+  // aviation lights: slow red flashes, all in step the way a city's are
+  const beaconMat = new THREE.PointsMaterial({ color: hdr(0xff2020, 3), size: 2.2, fog: false });
+  scene.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(beacons), beaconMat));
+  skylineTick = (t) => {
+    const f = (t * 0.5) % 1;
+    const k = REDUCED ? 0.8 : 0.12 + 0.88 * THREE.MathUtils.smoothstep(f, 0, 0.04) * (1 - THREE.MathUtils.smoothstep(f, 0.22, 0.42));
+    beaconMat.color.setHex(0xff2020).multiplyScalar(3 * k);
+  };
 }
 
 const ground = new THREE.Mesh(
@@ -1110,6 +1215,7 @@ function frame(now) {
 
   // keep the key light (and its shadow) on the car
   timeOfDay.step(dt);
+  skylineTick(time);
   flood.position.copy(p).add(timeOfDay.lightOffset);
   flood.target.position.copy(p);
 
@@ -1202,12 +1308,12 @@ const timeOfDay = (() => {
   const NIGHT = {
     zenith: C(0x020309), horizon: C(HAZE), glow: C(0x3a2418), sun: 0, stars: 1,
     fog: C(HAZE), fogD: 0.0036, hemiSky: C(0x8090b8), hemiGround: C(0x050505), hemiI: 0.25,
-    keyCol: C(0xfff1dc), keyI: 1.5, env: 0.18, exposure: 0.9, city: C(0x0a0c12), cityGlow: 0.55, ground: C(0x06070b), bloom: 0.55
+    keyCol: C(0xfff1dc), keyI: 1.5, env: 0.18, exposure: 0.9, city: C(0x0a0c12), cityGlow: 0.55, cityFar: C(0x05070c), cityFarGlow: 0.42, ground: C(0x06070b), bloom: 0.55
   };
   const GOLD_HR = {
     zenith: C(0x1d2c52), horizon: C(0xd98a4e), glow: C(0xff8a3c), sun: 1, stars: 0,
     fog: C(0x8f6248), fogD: 0.0024, hemiSky: C(0xffc58e), hemiGround: C(0x2e2019), hemiI: 0.85,
-    keyCol: C(0xffa65a), keyI: 3.1, env: 0.42, exposure: 1.02, city: C(0x3a3a44), cityGlow: 0.32, ground: C(0x1c1714), bloom: 0.42
+    keyCol: C(0xffa65a), keyI: 3.1, env: 0.42, exposure: 1.02, city: C(0x3a3a44), cityGlow: 0.32, cityFar: C(0x6a4a3d), cityFarGlow: 0.1, ground: C(0x1c1714), bloom: 0.42
   };
   const NIGHT_KEY = new THREE.Vector3(26, 60, 18), SUN_KEY = SUN_DIR.clone().multiplyScalar(80);
   const lightOffset = NIGHT_KEY.clone();
@@ -1235,6 +1341,7 @@ const timeOfDay = (() => {
     scene.environmentIntensity = mixN(A.env, B.env, k);
     renderer.toneMappingExposure = mixN(A.exposure, B.exposure, k);
     if (cityMat) { mixC(cityMat.color, A.city, B.city, k); cityMat.emissiveIntensity = mixN(A.cityGlow, B.cityGlow, k); }
+    if (cityFarMat) { mixC(cityFarMat.color, A.cityFar, B.cityFar, k); cityFarMat.emissiveIntensity = mixN(A.cityFarGlow, B.cityFarGlow, k); }
     mixC(ground.material.color, A.ground, B.ground, k);
     if (bloom) bloom.strength = mixN(A.bloom, B.bloom, k);
     void tmpC;
