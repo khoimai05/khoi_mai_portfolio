@@ -313,7 +313,10 @@ export function buildCar({ MOBILE, hdr, renderer }) {
       void main() {
         vec3 v = normalize(vView);
         float facing = abs(dot(normalize(vN), v));
-        float fade = pow(1.0 - vAlong, 2.5) * smoothstep(0.0, 0.08, vAlong);
+        // clamp before pow: a hair past the tip, pow of a negative is NaN on some GPUs, and
+        // the bloom pass smears one NaN pixel into a black block across the screen
+        float a = clamp(vAlong, 0.0, 1.0);
+        float fade = pow(1.0 - a, 2.5) * smoothstep(0.0, 0.08, a);
         // a beam reads from the side; seen end-on (the chase camera) it would only be a flat
         // wedge over the road, so it fades away as the view lines up with it
         float side = 1.0 - abs(dot(v, vAxis));
