@@ -114,6 +114,15 @@ try {
 // Starting resolution; adaptive quality below lowers it if the GPU can't keep up
 const quality = { pr: Math.min(window.devicePixelRatio, MOBILE ? 1.75 : 2), min: 0.75, acc: 0, n: 0, since: 0, bloomOff: false };
 renderer.setPixelRatio(quality.pr);
+// If the browser drops the GPU context (another heavy tab, a driver reset), the canvas
+// goes black and stays black. Reload once to get it back; never loop.
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  const last = +sessionStorage.getItem('circuitReloadAt') || 0;
+  if (Date.now() - last < 20000) return;
+  sessionStorage.setItem('circuitReloadAt', String(Date.now()));
+  setTimeout(() => location.reload(), 600);
+});
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.9;
@@ -737,7 +746,7 @@ const updateScenes = buildScenes({
   scene, stops: STOPS, curve, at, hdr, GROUND_Y, RUNOFF, renderer, MOBILE, REDUCED
 });
 STOPS.forEach(stop => { stop.pieceCenter = stop.piece.localToWorld(new THREE.Vector3(0, 8, -2)); });
-trackKit.wetMats.push(...updateScenes.wetMats);
+trackKit.wetMats.push(...(updateScenes.wetMats || []));
 
 // ─── Car ─────────────────────────────────────────────────────────────────────
 const carKit = buildCar({ MOBILE, hdr, renderer });
