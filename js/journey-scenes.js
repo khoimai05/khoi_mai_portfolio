@@ -1847,8 +1847,40 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
     lane.receiveShadow = !MOBILE;
 
     // the building
-    const shell = std(0x15161b, { roughness: 0.8 });
+    const shell = std(0x24262d, { roughness: 0.8 });
     add(g, new THREE.BoxGeometry(GAR_D, GAR_H, len + 0.6), shell, -(GAR0 + GAR_D / 2), GAR_H / 2 - 0.2, 0).receiveShadow = !MOBILE;
+    // the ends: concrete panels, the gold band and the glazed floor carried round the
+    // corner, and a lit stair core, so the end facing the start line reads as a building
+    const endTex = canvasTex(512, 376, (c, w, h) => {
+      const pxm = w / GAR_D, y = m => h - (m + 0.2) * pxm;     // metres above the lane to canvas rows
+      c.fillStyle = '#3b3d44'; c.fillRect(0, 0, w, h);
+      c.fillStyle = 'rgba(0,0,0,0.25)';
+      for (let x = 0; x < w; x += pxm * 1.5) c.fillRect(x, 0, 2, h);           // panel joints
+      for (let m = 0; m < 7; m += 1.2) c.fillRect(0, y(m), w, 2);
+      c.fillStyle = '#CFB991'; c.fillRect(0, y(4.2), w, 0.7 * pxm);            // the fascia, round the corner
+      const gr = c.createLinearGradient(0, y(6.2), 0, y(4.4));
+      gr.addColorStop(0, '#ffe2b8'); gr.addColorStop(1, '#b98a5c');
+      for (let i = 0; i < 6; i++) { c.fillStyle = gr; c.fillRect(i * w / 6 + 4, y(6.2), w / 6 - 8, 1.5 * pxm); }
+      // the stair core on the lane side: a tall lit slot with landings
+      const sx = w - 2.2 * pxm;
+      const g2 = c.createLinearGradient(sx, 0, w, 0);
+      g2.addColorStop(0, '#d9dde6'); g2.addColorStop(1, '#a7adb9');
+      c.fillStyle = g2; c.fillRect(sx, y(3.4), 1.6 * pxm, 3.2 * pxm);
+      c.fillStyle = '#2a2c33';
+      for (let m = 0.4; m < 3.4; m += 0.8) c.fillRect(sx, y(m), 1.6 * pxm, 3);
+      // a door and a pit lane sign at ground level
+      c.fillStyle = '#16171c'; c.fillRect(1.2 * pxm, y(2.2), 1.1 * pxm, 2.2 * pxm);
+      c.fillStyle = '#e9e6df'; c.font = `700 ${0.42 * pxm}px "Archivo", sans-serif`; c.textBaseline = 'middle';
+      c.fillText('Pit lane', 2.8 * pxm, y(2.9));
+    });
+    const endMat = new THREE.MeshStandardMaterial({
+      map: endTex.tex, roughness: 0.8, emissiveMap: endTex.tex, emissive: 0xffffff, emissiveIntensity: 0.35
+    });
+    for (const sgn of [-1, 1]) {
+      const end = add(g, new THREE.PlaneGeometry(GAR_D, GAR_H), endMat, -(GAR0 + GAR_D / 2), GAR_H / 2 - 0.2, sgn * (len / 2 + 0.31));
+      end.rotation.y = sgn > 0 ? 0 : Math.PI;
+      if (sgn > 0) end.scale.x = -1;     // keep the stair core on the lane side at both ends
+    }
     // roof slab reaching out over the lane, lit along its edge
     add(g, new THREE.BoxGeometry(GAR_D + 2.4, 0.35, len + 1.2), std(0x0e0f13), -(GAR0 + GAR_D / 2 - 1.2), GAR_H - 0.05, 0).castShadow = !MOBILE;
     add(g, new THREE.BoxGeometry(0.08, 0.08, len + 1.2), glow(0xf4f7ff, 2.4), -(GAR0 - 2.4 + 0.05), GAR_H - 0.25, 0);
