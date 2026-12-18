@@ -254,6 +254,32 @@ const curve = new THREE.CatmullRomCurve3(
 const LENGTH = curve.getLength();
 const mod1 = u => ((u % 1) + 1) % 1;
 
+// Banking: the road tilts into every corner, more the tighter it turns, up to about 5°,
+// and rolls in and out over the approach and exit. at() lifts each point by its lateral
+// offset, so the surface, paint, kerbs, walls and the car's line all follow the tilt.
+const BANK_N = 1024;
+const BANK = new Float32Array(BANK_N);
+{
+  const raw = new Float32Array(BANK_N), D = 6 / LENGTH;
+  for (let i = 0; i < BANK_N; i++) {
+    const u = i / BANK_N;
+    const a = curve.getTangentAt(mod1(u - D)), b = curve.getTangentAt(mod1(u + D));
+    const k = (a.x * b.z - a.z * b.x) / 12;                 // signed 1/R
+    raw[i] = THREE.MathUtils.clamp(-k * 3.2, -0.09, 0.09);  // the outside of the turn is higher
+  }
+  const R = Math.round((14 / LENGTH) * BANK_N);
+  for (let i = 0; i < BANK_N; i++) {
+    let s = 0;
+    for (let j = -R; j <= R; j++) s += raw[(i + j + BANK_N) % BANK_N];
+    const fromStart = Math.min(i, BANK_N - i) / BANK_N * LENGTH;   // flat across the grid and the line
+    BANK[i] = (s / (2 * R + 1)) * THREE.MathUtils.smoothstep(fromStart, 40, 60);
+  }
+}
+const bankAt = u => {
+  const f = mod1(u) * BANK_N, i = Math.floor(f), t = f - i;
+  return BANK[i % BANK_N] * (1 - t) + BANK[(i + 1) % BANK_N] * t;
+};
+
 function frameAt(u) {
   const uu = mod1(u);
   const p = curve.getPointAt(uu);
@@ -264,7 +290,7 @@ function frameAt(u) {
 
 function at(u, off, lift = 0) {
   const { p, side } = frameAt(u);
-  return p.addScaledVector(side, off).add(new THREE.Vector3(0, lift, 0));
+  return p.addScaledVector(side, off).add(new THREE.Vector3(0, lift + off * bankAt(u), 0));
 }
 
 (function locateStops() {
@@ -1224,6 +1250,7 @@ function frame(now) {
   const kerbLift = THREE.MathUtils.smoothstep(Math.abs(racingOffset(s)), W / 2 - CAR_HALF + 0.1, RL_KERB) * 0.05;
   car.position.copy(p).setY(p.y + kerbLift);
   car.lookAt(car.position.clone().addScaledVector(heading, dir));
+  car.rotateZ(-dir * Math.atan(bankAt(s)));   // sit level on the banked road
   car.updateMatrixWorld();
   // steer toward a point down the line; the body pitches and rolls on its own
   const aim = car.worldToLocal(racingPoint(s + dir * 0.014));

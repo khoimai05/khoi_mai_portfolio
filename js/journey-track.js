@@ -57,9 +57,10 @@ export function buildTrack(ctx) {
       return this;
     }
     // Vertical face at a lateral offset from y0 to y1 above the track (y1 = null: down to the ground)
-    fence(off, y0, y1, { step = 1, uLen = 1, flipU = false } = {}) {
+    fence(off, y0, y1, { step = 1, uLen = 1, flipU = false, skip = null } = {}) {
       const steps = Math.ceil(LENGTH / step);
       for (let k = 0; k < steps; k++) {
+        if (skip && skip((k + 0.5) / steps)) continue;
         const a = at(k / steps, off, y0), b = at((k + 1) / steps, off, y0);
         const top = (p) => (y1 === null ? new THREE.Vector3(p.x, GROUND_Y, p.z) : p.clone().setY(p.y - y0 + y1));
         const a2 = top(a), b2 = top(b);
@@ -337,11 +338,16 @@ float wetNoise(vec2 p) {
     wetMats.push(runoff);
   }
 
+  // The high stretch between T3 and T4 stands on an open viaduct instead of an embankment
+  const BR0 = STOPS[3].u + 26 / LENGTH, BR1 = STOPS[4].u - 26 / LENGTH;
+  const onBridge = u => u > BR0 && u < BR1;
+
   // ── Walls: concrete with trackside boards, catch fence on top ─────────────
   {
     // embankment under the elevated sections
-    new Builder().fence(-RUNOFF, -0.01, null).fence(RUNOFF, -0.01, null)
-      .mesh(new THREE.MeshStandardMaterial({ color: 0x0c0d12, roughness: 1, side: THREE.DoubleSide }));
+    const bank = new THREE.MeshStandardMaterial({ color: 0x0c0d12, roughness: 1, side: THREE.DoubleSide });
+    new Builder().fence(-RUNOFF - 0.35, -0.01, null, { skip: onBridge }).fence(RUNOFF + 0.35, -0.01, null, { skip: onBridge })
+      .mesh(bank);
 
     // Trackside boards belong to the place, the way a street circuit brands by city:
     // each corner's stretch of wall carries its city and year, Purdue's start carries
@@ -484,6 +490,11 @@ float wetNoise(vec2 p) {
 
   // ── Floodlight masts and the pools of light they throw ────────────────────
   const lampMat = new THREE.MeshBasicMaterial({ color: hdr(0xfff3dd, 4.2) });
+  const mastUs = [];
+  const curveTurn = u => {
+    const a = frameAt(u - 0.01).t, b = frameAt(u + 0.01).t;
+    return (a.x * b.z - a.z * b.x) > 0 ? 1 : -1;
+  };
   {
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x2a2c31, metalness: 0.7, roughness: 0.45 });
     const pool = canvasTex(128, 128, (c, w, h) => {
@@ -494,12 +505,14 @@ float wetNoise(vec2 p) {
     const poolMat = new THREE.MeshBasicMaterial(decal({ map: pool, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.32 }));
     const SPACING = 38;
     const count = Math.floor(LENGTH / SPACING);
+    mastUs.length = 0;
     for (let i = 0; i < count; i++) {
       const u = (i + 0.5) / count;
       const s = i % 2 ? 1 : -1;
       // keep masts from standing in front of a corner board
       if (STOPS.some((st, k) => k > 0 && st.outer === s && Math.abs(((u - st.u + 1.5) % 1) - 0.5) * LENGTH < 16)) continue;
       const { t } = frameAt(u);
+      mastUs.push(u);
       const base = at(u, s * (RUNOFF + 2.4));
       const g = new THREE.Group();
       g.position.set(base.x, GROUND_Y, base.z);
@@ -575,6 +588,179 @@ float wetNoise(vec2 p) {
         scene.add(g);
       });
     });
+  }
+
+  // ── The viaduct ───────────────────────────────────────────────────────────
+  // A deck with a thick fascia, a line of gold light under each edge, abutments where
+  // it meets the embankment, and pairs of round piers, each washed with light from its foot.
+  {
+    const concrete = new THREE.MeshStandardMaterial({ color: 0x3a3b40, roughness: 0.85, side: THREE.DoubleSide });
+    const E = RUNOFF + 0.35, DEPTH = 1.1;
+    const deck = new Builder()
+      .band(BR0, BR1, -E, E, { liftA: -DEPTH, step: 1 })
+      .fence(-E, 0, -DEPTH, { skip: u => !onBridge(u) }).fence(E, 0, -DEPTH, { skip: u => !onBridge(u) });
+    // abutments: close the embankment off at both ends
+    for (const u of [BR0, BR1]) {
+      const a = at(u, -E, 0), b = at(u, E, 0);
+      const a2 = new THREE.Vector3(a.x, GROUND_Y, a.z), b2 = new THREE.Vector3(b.x, GROUND_Y, b.z);
+      deck.tri(a, b, b2, null, null, null, [0, 0], [1, 0], [1, 1]);
+      deck.tri(a, b2, a2, null, null, null, [0, 0], [1, 1], [0, 1]);
+    }
+    deck.mesh(concrete, { receive: true, cast: true });
+    // gold light along the underside of both edges
+    new Builder()
+      .fence(-E - 0.01, -DEPTH + 0.12, -DEPTH + 0.2, { skip: u => !onBridge(u) })
+      .fence(E + 0.01, -DEPTH + 0.12, -DEPTH + 0.2, { skip: u => !onBridge(u) })
+      .mesh(new THREE.MeshBasicMaterial({ color: hdr(0xCFB991, 2.2), side: THREE.DoubleSide }));
+
+    const span = (BR1 - BR0) * LENGTH, nP = Math.max(2, Math.round(span / 13));
+    const piers = [];
+    for (let i = 0; i <= nP; i++) {
+      const u = BR0 + (BR1 - BR0) * (0.06 + 0.88 * i / nP);
+      for (const s of [-1, 1]) {
+        const top = at(u, s * (RUNOFF - 1.6), -DEPTH);
+        if (top.y - GROUND_Y < 2) continue;
+        piers.push({ x: top.x, z: top.z, h: top.y - GROUND_Y });
+      }
+    }
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    const pierMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.62, 0.72, 1, 20), concrete, piers.length);
+    const washTex = canvasTex(8, 128, (c, w, h) => {
+      const g = c.createLinearGradient(0, h, 0, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.5, 'rgba(255,255,255,0.15)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g; c.fillRect(0, 0, w, h);
+    });
+    const wash = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.66, 0.76, 1, 20, 1, true),
+      new THREE.MeshBasicMaterial({ map: washTex, color: hdr(0xffc98a, 0.55), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), piers.length);
+    const foot = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.12, 0.5), new THREE.MeshBasicMaterial({ color: hdr(0xffd9a0, 3) }), piers.length);
+    piers.forEach((p, i) => {
+      pierMesh.setMatrixAt(i, m4.compose(v.set(p.x, GROUND_Y + p.h / 2, p.z), q, sc.set(1, p.h, 1)));
+      const wh = Math.min(p.h, 6);
+      wash.setMatrixAt(i, m4.compose(v.set(p.x, GROUND_Y + wh / 2, p.z), q, sc.set(1, wh, 1)));
+      foot.setMatrixAt(i, m4.compose(v.set(p.x, GROUND_Y + 0.06, p.z), q, sc.set(1, 1, 1)));
+    });
+    pierMesh.castShadow = pierMesh.receiveShadow = !MOBILE;
+    scene.add(pierMesh, wash, foot);
+  }
+
+  // ── LED strips along the top of the barriers, in each sector's colour ─────
+  {
+    const gold = new THREE.Color(0xCFB991);
+    const colourAt = ua => {
+      const fromStart = Math.min(mod1(ua), 1 - mod1(ua)) * LENGTH;
+      return hdr(fromStart < 42 ? gold.getHex() : SECTOR_COLORS[sectorAt(mod1(ua))], 1.9);
+    };
+    new Builder()
+      .band(0, 1, -RUNOFF - 0.02, -RUNOFF + 0.05, { liftA: 1.07, liftB: 1.0, step: 1, quad: colourAt })
+      .band(0, 1, RUNOFF - 0.05, RUNOFF + 0.02, { liftA: 1.0, liftB: 1.07, step: 1, quad: colourAt })
+      .mesh(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  }
+
+  // ── Street-circuit gantries: light rigs spanning the straights ────────────
+  // Kept away from the corners (and their cameras) and from the start, where the
+  // starting lights already span the track. Each throws a bright white pool below it.
+  {
+    const steel = new THREE.MeshStandardMaterial({ color: 0x26282e, metalness: 0.75, roughness: 0.4 });
+    const ledMat = new THREE.MeshBasicMaterial({ color: hdr(0xf4f7ff, 3.6) });
+    const pool = canvasTex(128, 128, (c, w, h) => {
+      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(235,242,255,0.6)'); g.addColorStop(0.55, 'rgba(235,242,255,0.18)'); g.addColorStop(1, 'rgba(235,242,255,0)');
+      c.fillStyle = g; c.fillRect(0, 0, w, h);
+    });
+    const poolMat = new THREE.MeshBasicMaterial(decal({ map: pool, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.45 }));
+    const SPAN = RUNOFF + 1.1, CLEAR = 7.6;
+    const metresFrom = (u, at0) => Math.abs(((u - at0 + 1.5) % 1) - 0.5) * LENGTH;
+    const spots = [];
+    for (let m = 0; m < LENGTH; m += 2) {
+      const u = m / LENGTH;
+      if (metresFrom(u, 0) < 70) continue;                                  // the start straight and the pits
+      if (STOPS.slice(1).some(st => metresFrom(u, st.u) < 38)) continue;     // corners and their cameras
+      if (mastUs.some(mu => metresFrom(u, mu) < 5)) continue;                // the floodlight masts
+      if (spots.length && (u - spots[spots.length - 1]) * LENGTH < 46) continue;
+      spots.push(u);
+    }
+    spots.forEach(u => {
+      const { t } = frameAt(u);
+      const L = at(u, -SPAN), R = at(u, SPAN);
+      const top = Math.max(L.y, R.y) + CLEAR;
+      const g = new THREE.Group();
+      const mid = L.clone().add(R).multiplyScalar(0.5);
+      g.position.set(mid.x, 0, mid.z);
+      g.rotation.y = Math.atan2(t.x, t.z);
+      // posts, from wherever the ground or the embankment is
+      for (const [s, p] of [[-1, L], [1, R]]) {
+        const base = Math.min(p.y, GROUND_Y + 0.0);
+        const h = top - base;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.42, h, 0.42), steel);
+        post.position.set(-s * SPAN, base + h / 2, 0);
+        g.add(post);
+      }
+      // a box truss: two chords and diagonals
+      const len = SPAN * 2;
+      for (const dz of [-0.35, 0.35]) for (const dy of [0, 0.9]) {
+        const chord = new THREE.Mesh(new THREE.BoxGeometry(len, 0.1, 0.1), steel);
+        chord.position.set(0, top + dy, dz);
+        g.add(chord);
+      }
+      for (let k = 0; k < 12; k++) {
+        const x = -len / 2 + (k + 0.5) * (len / 12);
+        const d = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.1, 0.06), steel);
+        d.position.set(x, top + 0.45, 0);
+        d.rotation.z = k % 2 ? 0.75 : -0.75;
+        g.add(d);
+      }
+      // the light bar, facing down
+      for (let k = 0; k < 6; k++) {
+        const x = -W / 2 - 0.5 + (k + 0.5) * ((W + 1) / 6);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 0.5), steel);
+        head.position.set(x, top - 0.12, 0);
+        g.add(head);
+        const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.38), ledMat);
+        lens.rotation.x = Math.PI / 2;
+        lens.position.set(x, top - 0.235, 0);
+        g.add(lens);
+      }
+      g.traverse(o => { if (o.isMesh) o.castShadow = !MOBILE; });
+      scene.add(g);
+      const pm = new THREE.Mesh(new THREE.CircleGeometry(1, 32), poolMat);
+      pm.position.copy(at(u, 0, 0.025));
+      pm.rotation.order = 'YXZ';
+      pm.rotation.y = Math.atan2(t.x, t.z);
+      pm.rotation.x = -Math.PI / 2;
+      pm.scale.set(W * 0.75, 9, 1);
+      scene.add(pm);
+      lampHeads.push(new THREE.Vector3(mid.x, top, mid.z));
+    });
+  }
+
+  // ── Corner exits: striped run-off and marbles ─────────────────────────────
+  // Outside each exit the green band is painted in the sector's colour, and the rubber
+  // the tyres throw off the line ("marbles") collects just off the racing line.
+  {
+    const b = new Builder();
+    const marbles = new Builder();
+    STOPS.slice(1).forEach(st => {
+      const a = curveTurn(st.u);                     // +1: the turn goes toward +side
+      const out = -a;
+      const col = new THREE.Color(SECTOR_COLORS[st.sector]).multiplyScalar(st.upcoming ? 0.35 : 0.8);
+      const dark = new THREE.Color(0x1a1c20);
+      const quad = ua => (Math.floor(mod1(ua) * LENGTH / 1.6) % 2 ? col : dark);
+      const u0 = st.u - 2 / LENGTH, u1 = st.u + 32 / LENGTH;
+      const e = W / 2 + 1.3, f = W / 2 + 2.4;
+      b.band(u0, u1, out > 0 ? e : -f, out > 0 ? f : -e, { liftA: 0.004, quad, step: 0.4 });
+      marbles.band(st.u + 4 / LENGTH, st.u + 36 / LENGTH, out > 0 ? W / 2 - 1.3 : -W / 2 + 0.25, out > 0 ? W / 2 - 0.25 : -W / 2 + 1.3, { liftA: 0.008, uv: 'local', step: 1 });
+    });
+    b.mesh(new THREE.MeshStandardMaterial(decal({ vertexColors: true, roughness: 0.7 })), { receive: true });
+    const dots = canvasTex(128, 512, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      for (let i = 0; i < 2400; i++) {
+        const y = Math.random() * h, x = Math.random() * w;
+        const fade = Math.sin((y / h) * Math.PI);
+        c.fillStyle = `rgba(8,8,8,${(0.25 + Math.random() * 0.6) * fade})`;
+        c.beginPath(); c.arc(x, y, 0.8 + Math.random() * 1.6, 0, Math.PI * 2); c.fill();
+      }
+    });
+    marbles.mesh(new THREE.MeshBasicMaterial(decal({ map: dots, transparent: true, depthWrite: false })));
   }
 
   return { lampMat, asphalt, wetMats, ready: tex.ready };

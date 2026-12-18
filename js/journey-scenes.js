@@ -1804,6 +1804,181 @@ export function buildScenes({ scene, stops, curve, at, hdr, GROUND_Y, RUNOFF, re
     stop.piece = g;
   }
 
+  // ── The pits ───────────────────────────────────────────────────────────────
+  // Behind the pit wall on the start straight, on the infield past the Bell Tower:
+  // a pit lane with its boxes painted in, a row of lit garages under a Purdue-gold
+  // fascia, a glazed floor above, tyres stacked at each box, and the timing stand
+  // on the pit wall. Built before the park, so the trees keep clear of it.
+  {
+    const L = curve.getLength();
+    const uA = 22 / L, uB = 58 / L, uM = (uA + uB) / 2;
+    const A = at(uA, 0), B = at(uB, 0);
+    const t = B.clone().sub(A).setY(0).normalize();
+    const len = A.clone().setY(0).distanceTo(B.clone().setY(0));
+    const mid = at(uM, 0);
+    const g = new THREE.Group();
+    g.position.set(mid.x, mid.y, mid.z);
+    g.rotation.y = Math.atan2(t.x, t.z);     // local z runs down the straight; -x is the infield
+    scene.add(g);
+    const LANE0 = RUNOFF + 0.4, LANE_W = 6, GAR0 = LANE0 + LANE_W, GAR_D = 9, GAR_H = 6.6;
+    const BAYS = 6, BAY = len / BAYS;
+
+    // the lane, with the fast lane line, the boxes and the speed limit painted on
+    const laneTex = canvasTex(256, Math.round(256 * len / LANE_W), (c, w, h) => {
+      const pxm = w / LANE_W;
+      c.fillStyle = '#2a2b2f'; c.fillRect(0, 0, w, h);
+      for (let i = 0; i < 9000; i++) { c.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.06})`; c.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+      c.fillStyle = '#d8d8d2'; c.fillRect(2.6 * pxm, 0, 0.14 * pxm, h);              // fast lane | working lane
+      c.strokeStyle = '#CFB991'; c.lineWidth = 0.12 * pxm;
+      for (let b = 0; b < BAYS; b++) {                                              // each team's box
+        const y0 = (b + 0.2) * BAY * pxm, y1 = (b + 0.8) * BAY * pxm;
+        c.strokeRect(3.0 * pxm, y0, 2.6 * pxm, y1 - y0);
+      }
+      c.save();
+      c.translate(1.3 * pxm, h - 3 * pxm); c.rotate(-Math.PI / 2);
+      c.fillStyle = 'rgba(216,216,210,0.85)';
+      c.font = `800 ${1.4 * pxm}px "Archivo", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('60', 0, 0);
+      c.restore();
+    });
+    const lane = add(g, new THREE.PlaneGeometry(LANE_W, len), std(0xffffff, { map: laneTex.tex, roughness: 0.75 }), -(LANE0 + LANE_W / 2), -0.005, 0);
+    lane.rotation.x = -Math.PI / 2;
+    lane.rotation.z = Math.PI;          // the painted line sits on the wall side
+    lane.receiveShadow = !MOBILE;
+
+    // the building
+    const shell = std(0x15161b, { roughness: 0.8 });
+    add(g, new THREE.BoxGeometry(GAR_D, GAR_H, len + 0.6), shell, -(GAR0 + GAR_D / 2), GAR_H / 2 - 0.2, 0).receiveShadow = !MOBILE;
+    // roof slab reaching out over the lane, lit along its edge
+    add(g, new THREE.BoxGeometry(GAR_D + 2.4, 0.35, len + 1.2), std(0x0e0f13), -(GAR0 + GAR_D / 2 - 1.2), GAR_H - 0.05, 0).castShadow = !MOBILE;
+    add(g, new THREE.BoxGeometry(0.08, 0.08, len + 1.2), glow(0xf4f7ff, 2.4), -(GAR0 - 2.4 + 0.05), GAR_H - 0.25, 0);
+    // the glazed floor above: lit, with mullions
+    const glass = canvasTex(1024, 128, (c, w, h) => {
+      c.fillStyle = '#0a0b0e'; c.fillRect(0, 0, w, h);
+      for (let i = 0; i < 40; i++) {
+        const x = i * (w / 40);
+        const lit = Math.random() < 0.7;
+        const gr = c.createLinearGradient(0, 0, 0, h);
+        gr.addColorStop(0, lit ? '#ffe2b8' : '#20232b'); gr.addColorStop(1, lit ? '#b98a5c' : '#101218');
+        c.fillStyle = gr; c.fillRect(x + 3, 6, w / 40 - 6, h - 12);
+      }
+    });
+    const upper = add(g, new THREE.PlaneGeometry(len, 1.5), new THREE.MeshBasicMaterial({ map: glass.tex, color: hdr(0xffffff, 0.9) }), -GAR0 + 0.02, 4.9, 0);
+    upper.rotation.y = Math.PI / 2;
+    // the gold fascia over the garage doors, with the box numbers
+    const fascia = canvasTex(2048, 96, (c, w, h) => {
+      c.fillStyle = '#CFB991'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#121212'; c.font = '800 56px "Archivo", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      for (let b = 0; b < BAYS; b++) c.fillText(String(b + 1), (b + 0.5) * (w / BAYS), h / 2 + 3);
+      c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(0, h - 6, w, 6);
+    });
+    const fas = add(g, new THREE.PlaneGeometry(len, 0.7), std(0xffffff, { map: fascia.tex, roughness: 0.5, emissive: 0xCFB991, emissiveIntensity: 0.25 }), -GAR0 + 0.03, 3.85, 0);
+    fas.rotation.y = Math.PI / 2;
+    // the garages: an open door into a lit bay, a car under covers, tool trolleys and screens
+    const bayTex = canvasTex(512, 320, (c, w, h) => {
+      const gr = c.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, '#f2efe8'); gr.addColorStop(0.55, '#cfcac0'); gr.addColorStop(1, '#8a857c');
+      c.fillStyle = gr; c.fillRect(0, 0, w, h);
+      c.fillStyle = 'rgba(0,0,0,0.12)';
+      for (let x = 0; x < w; x += 64) c.fillRect(x, 0, 3, h * 0.6);            // wall panels
+      c.fillStyle = '#e8e4da'; c.fillRect(0, 10, w, 10);                         // strip lights
+      c.fillStyle = '#26272b'; c.fillRect(30, h * 0.42, 90, h * 0.4);            // tool trolley
+      c.fillStyle = '#c4182a'; c.fillRect(30, h * 0.42, 90, 10);
+      c.fillStyle = '#0d0e12'; c.fillRect(w - 140, h * 0.25, 100, 60);           // screens
+      c.fillStyle = '#3aa86a'; c.fillRect(w - 132, h * 0.25 + 10, 84, 6);
+      c.fillStyle = '#CFB991'; c.fillRect(w - 132, h * 0.25 + 22, 60, 6);
+      c.fillStyle = '#1a1b20';                                                   // car under covers
+      c.beginPath(); c.moveTo(140, h - 18); c.quadraticCurveTo(160, h - 90, 250, h - 100);
+      c.quadraticCurveTo(340, h - 104, 380, h - 70); c.lineTo(400, h - 18); c.closePath(); c.fill();
+      c.fillStyle = '#0a0a0c'; c.fillRect(0, h - 18, w, 18);
+    });
+    const bayMat = new THREE.MeshBasicMaterial({ map: bayTex.tex, color: hdr(0xffffff, 1.05) });
+    const doorFrame = std(0x0c0d10);
+    for (let b = 0; b < BAYS; b++) {
+      const z = -len / 2 + (b + 0.5) * BAY;
+      const bay = add(g, new THREE.PlaneGeometry(BAY - 1.2, 3.3), bayMat, -GAR0 + 0.02, 1.45, z);
+      bay.rotation.y = Math.PI / 2;
+      add(g, new THREE.BoxGeometry(0.25, 3.5, 0.5), doorFrame, -GAR0 + 0.1, 1.55, z - BAY / 2);
+    }
+    // light spilling out of the bays onto the lane
+    const spillTex = canvasTex(64, 64, (c, w, h) => {
+      const gr = c.createLinearGradient(0, 0, w, 0);
+      gr.addColorStop(0, 'rgba(255,248,235,0.75)'); gr.addColorStop(1, 'rgba(255,248,235,0)');
+      c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    });
+    const spill = add(g, new THREE.PlaneGeometry(4.5, len - 1), new THREE.MeshBasicMaterial({ map: spillTex.tex, color: hdr(0xffffff, 0.35), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), -GAR0 + 2.25, 0.02, 0);
+    spill.rotation.x = -Math.PI / 2;
+
+    // tyres stacked at every box: four high, two stacks, a coloured band on each set
+    const per = 2 * 4, tyres = new THREE.InstancedMesh(new THREE.TorusGeometry(0.3, 0.13, 8, 18).rotateX(Math.PI / 2), std(0xffffff, { roughness: 0.9 }), BAYS * per);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), tc = new THREE.Color();
+    const bands = [0xc4182a, 0xffd21f, 0xe6e6e0];
+    let ti = 0;
+    for (let b = 0; b < BAYS; b++) {
+      const z = -len / 2 + (b + 0.5) * BAY;
+      for (let k = 0; k < 2; k++) for (let h = 0; h < 4; h++) {
+        tyres.setMatrixAt(ti, m4.compose(v.set(-GAR0 + 0.9, 0.13 + h * 0.27, z - BAY / 2 + 0.9 + k * 0.75), q, one));
+        tyres.setColorAt(ti++, h === 3 ? tc.setHex(bands[(b + k) % 3]).multiplyScalar(0.35) : tc.setRGB(0.05, 0.05, 0.055));
+      }
+    }
+    tyres.castShadow = !MOBILE;
+    g.add(tyres);
+
+    // the timing stand on the pit wall: a short canopy over the wall with screens facing the track
+    const standLen = 9;
+    add(g, new THREE.BoxGeometry(2.2, 0.15, standLen), std(0x101116), -(RUNOFF + 0.2), 3.0, len / 2 - 8);
+    for (const dz of [-standLen / 2 + 0.3, standLen / 2 - 0.3]) add(g, new THREE.BoxGeometry(0.12, 3, 0.12), std(0x2a2c31, { metalness: 0.6 }), -(RUNOFF + 1.1), 1.5, len / 2 - 8 + dz);
+    const timing = canvasTex(512, 256, (c, w, h) => {
+      c.fillStyle = '#07080b'; c.fillRect(0, 0, w, h);
+      c.font = '600 30px "Fira Code", monospace'; c.textBaseline = 'middle';
+      [['S1', '#ff2d3d', 0.82], ['S2', '#2f7bff', 0.64], ['S3', '#ffd21f', 0.73]].forEach(([n, col, f], i) => {
+        const y = 52 + i * 70;
+        c.fillStyle = '#9a9aa2'; c.fillText(n, 24, y);
+        c.fillStyle = '#1b1c22'; c.fillRect(90, y - 14, 390, 28);
+        c.fillStyle = col; c.fillRect(90, y - 14, 390 * f, 28);
+      });
+    });
+    const scrMat = new THREE.MeshBasicMaterial({ map: timing.tex, color: hdr(0xffffff, 1.3) });
+    for (let k = 0; k < 3; k++) {
+      const s = add(g, new THREE.PlaneGeometry(1.5, 0.75), scrMat, -(RUNOFF + 0.55), 2.35, len / 2 - 8 - 2.6 + k * 2.6);
+      s.rotation.y = Math.PI / 2 + 0.0;
+      add(g, new THREE.BoxGeometry(0.08, 0.82, 1.58), std(0x0b0c0f), -(RUNOFF + 0.6), 2.35, len / 2 - 8 - 2.6 + k * 2.6);
+    }
+
+    // keep the park and everything else clear of it
+    for (let k = 0; k <= 3; k++) {
+      const u = uA + (uB - uA) * (k / 3);
+      const p = at(u, GAR0 - 2);
+      occupied.push({ x: p.x, z: p.z, r: 10 });
+    }
+  }
+
+  // ── The start straight's paint: the circuit's name, in gold, past the line ──
+  {
+    const L = curve.getLength();
+    const u = 17 / L;
+    const t = curve.getTangentAt(u);
+    const name = canvasTex(1024, 256, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      c.fillStyle = '#CFB991';
+      c.font = 'italic 800 190px "Archivo", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('Khoi Mai', w / 2, h / 2 + 8);
+      // worn: rubbed through where the tyres run
+      c.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < 5000; i++) { c.fillStyle = `rgba(0,0,0,${Math.random() * 0.5})`; c.fillRect(Math.random() * w, Math.random() * h, 3, 3); }
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(14, 3.5), new THREE.MeshStandardMaterial({
+      map: name.tex, transparent: true, depthWrite: false, roughness: 0.55, opacity: 0.8,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2
+    }));
+    m.position.copy(at(u, 0, 0.018));
+    m.rotation.order = 'YXZ';
+    m.rotation.y = Math.atan2(t.z, -t.x) + Math.PI;   // reads the right way up from the map
+    m.rotation.x = -Math.PI / 2;
+    m.receiveShadow = !MOBILE;
+    scene.add(m);
+  }
+
   // ── The infield park ───────────────────────────────────────────────────────
   // Built last, so it can keep clear of every set piece. Lawn fills the inside of
   // the loop (the track itself is cut out of it), gravel paths wander from a pond
